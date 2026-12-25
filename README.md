@@ -12,8 +12,11 @@ npm run dev
 | `src/content.ts` | Every word and link on the site, the letter included. Edit this first. |
 | `src/films.ts` | What is playing at the Picture House. |
 | `src/world/moods.ts` | Weather, light and colour grade for each stretch of sea. |
-| `src/world/wild.ts` | The squall, the waterspouts, and the things you aren't told about. |
+| `src/world/wild.ts` | The things you aren't told about: when they come, and what counts as having seen them. |
+| `src/world/squall.ts`, `serpent.ts`, `spray.ts` | The waterspouts, rain and lightning; how the serpent moves; and the water they throw. |
 | `src/world/isles/` | One file an island: what stands where, and the camera set-ups. |
+| `src/world/drake.ts` | The drake over the forge: its road through the air, its temper and its fire. |
+| `src/world/crew.ts` | The captain: six poses, breathing, and what he stands or sits on. |
 | `src/world/waves.ts`, `ocean.ts` | The FFT sea, its surface, wake and reflections. |
 | `src/world/world.ts` | Sailing, camera direction, loading, and the resolution controller. |
 | `src/world/shared.ts` | What every surface shares: noise, air, rim light, caustics, relief, soft shadow edges. |
@@ -25,4 +28,4 @@ The page is always drawn at the screen's own resolution. The world behind it is 
 
 ## Credits
 
-Scanned models, skies and ground textures: [Poly Haven](https://polyhaven.com), CC0. Trees, palms, terrain, lighthouse, flags, books and sound are made here. Drawings are by Aryan Shaw.
+Scanned models, skies and ground textures: [Poly Haven](https://polyhaven.com), CC0. The captain's body: [Human Base Meshes](https://www.blender.org/download/demo-files/) by Blender Studio, CC0. The drake, the serpent, the giant, the raft, trees, palms, terrain, lighthouse, flags, books and sound are made here. Drawings are by Aryan Shaw.

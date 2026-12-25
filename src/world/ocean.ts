@@ -1,33 +1,30 @@
 import * as THREE from "three";
-import { U, NOISE, RAW_NOISE, SKY, FOG, blit, pass } from "./shared";
-import { Waves, LENGTHS } from "./waves";
+import { U, NOISE, RAW_NOISE, SKY, FOG, blit, clamp, damp, pass } from "./shared";
+import { Waves, LENGTHS, SHOAL, WIND, gains } from "./waves";
 import { ISLES } from "./layout";
+import { bowSpray, spindrift } from "./fx";
 
 const LANDS = ISLES.length;
 
-/** Rings that widen with distance, so triangles stay about the same size on screen. */
-function disc(ang: number, rings: number, r0: number, r1: number) {
-  const pos = new Float32Array((ang * rings + 1) * 3), idx: number[] = [];
-  pos[1] = r0 * 0.5;
-  for (let j = 0; j < rings; j++) {
-    const r = r0 * Math.pow(r1 / r0, j / (rings - 1));
-    const next = r0 * Math.pow(r1 / r0, (j + 1) / (rings - 1)) - r, cell = Math.max(next, (2 * Math.PI * r) / ang);
-    for (let i = 0; i < ang; i++) {
-      const a = ((i + (j % 2) * 0.5) / ang) * Math.PI * 2, o = (1 + j * ang + i) * 3;
-      pos[o] = Math.cos(a) * r; pos[o + 1] = cell; pos[o + 2] = Math.sin(a) * r;
-      const a0 = 1 + j * ang + i, a1 = 1 + j * ang + ((i + 1) % ang);
-      if (j === 0) idx.push(0, a1, a0);
-      else {
-        const b0 = a0 - ang, b1 = a1 - ang;
-        if (j % 2) idx.push(b0, b1, a0, b1, a1, a0); else idx.push(b0, a1, a0, b0, b1, a1);
-      }
-    }
+/**
+ * Rings round the camera, close enough together to carry a wind wave out to 700 m. Most of the spokes stand where the camera looks.
+ * Each vertex holds its place round the ring (-1..1), its distance, and the gap to the next ring.
+ */
+function disc(ang: number, step: number, wide: number) {
+  const R = [0.5]; for (let r = 0.5; r < END; ) { r += r < 700 ? Math.min(wide, Math.max(0.05, r * step)) : wide * Math.pow(1.06, 1 + Math.log(r / 700) / Math.log(1.0075)); R.push(Math.min(r, END)); }
+  const rings = R.length, pos = new Float32Array((ang * rings + 1) * 3), idx: number[] = [];
+  for (let j = 0; j < rings; j++) for (let i = 0; i < ang; i++) {
+    const o = (1 + j * ang + i) * 3, a0 = 1 + j * ang + i, a1 = 1 + j * ang + ((i + 1) % ang);
+    pos[o] = ((i + (j % 2) * 0.5) / ang) * 2 - 1; pos[o + 1] = R[j]; pos[o + 2] = j ? R[j] - R[j - 1] : 0.5;
+    if (j === 0) idx.push(0, a1, a0);
+    else { const b0 = a0 - ang, b1 = a1 - ang; if (j % 2) idx.push(b0, b1, a0, b1, a1, a0); else idx.push(b0, a1, a0, b0, b1, a1); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   g.setIndex(idx);
   return g;
 }
+const END = 9000;
 
 export class Ocean {
   mesh: THREE.Mesh;
@@ -40,8 +37,13 @@ export class Ocean {
   private wakeC = new THREE.Vector2();
   private wi = 0;
   readonly wakeSize = 300;
+  /** Places, up to eight, where something beats the water white: x, z, radius in metres, how hard. Shared with the sightings. */
+  stir: THREE.Vector4[] = [];
+  /** Where the bow was over the last two seconds, thirty to the second: place and force, then heading and speed. */
+  private bow = new THREE.DataTexture(new Float32Array(64 * 2 * 4), 64, 2, THREE.RGBAFormat, THREE.FloatType);
+  private slot = -1; private bowY = 0; private slam = 0;
 
-  constructor(private r: THREE.WebGLRenderer, opts: { n: number; ang: number; rings: number; reflScale: number }) {
+  constructor(private r: THREE.WebGLRenderer, opts: { n: number; ang: number; step: number; wide: number; reflScale: number }) {
     this.waves = new Waves(r, opts.n);
     this.refl = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: false });
     this.reflScale = opts.reflScale;
@@ -56,18 +58,30 @@ export class Ocean {
 
     const wt = () => new THREE.WebGLRenderTarget(768, 768, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false });
     this.wake = [wt(), wt()];
-    this.mWake = pass(`out vec4 o; uniform sampler2D prev; uniform vec2 shift; uniform float dt, size, speed, t; uniform vec4 ship; ${NOISE}
-      void main(){ vec2 q=vUv+shift; vec4 p=(q.x<0.||q.y<0.||q.x>1.||q.y>1.)?vec4(0.):texture(prev,q);
-        vec2 e=vec2(1./768.,0.); vec4 bl=(texture(prev,q+e)+texture(prev,q-e)+texture(prev,q+e.yx)+texture(prev,q-e.yx))*.25;
-        p=mix(p,bl,min(1.,dt*1.3)); p.r*=exp(-dt*.085); p.g*=exp(-dt*.55); p.r=max(0.,p.r-dt*.004);
-        vec2 w=(vUv-.5)*size, f=ship.zw, s=vec2(-f.y,f.x); vec2 l=vec2(dot(w,f),dot(w,s)); // along, across
-        float k=clamp(speed/14.,0.,1.4), n=vn(w*.9+t*2.)*.7+.5;
-        float half_=4.6*sqrt(max(0.,1.-pow(max(0.,(l.x+4.)/21.),2.)))*step(-19.,l.x);
-        float hull=smoothstep(1.7,.2,abs(abs(l.y)-half_-.5))*smoothstep(19.,14.,l.x)*smoothstep(-21.,-17.,l.x);
-        float bow=smoothstep(3.4,.4,length(l-vec2(16.,0.)))*1.2;
-        float stern=smoothstep(4.6,1.,abs(l.y))*smoothstep(-27.,-22.,l.x)*smoothstep(-17.,-20.,l.x);
-        p.r=max(p.r,clamp((hull*.75+bow+stern*.95)*k*n,0.,1.)); p.g=max(p.g,clamp((bow+stern*.8)*k*n,0.,1.)); o=p; }`,
-      { prev: { value: null }, shift: { value: new THREE.Vector2() }, dt: { value: 0 }, size: { value: this.wakeSize }, speed: { value: 0 }, t: U.uTime, uNoise: U.uNoise, ship: { value: new THREE.Vector4(0, 0, 1, 0) } });
+    // foam, height, its speed, and air beaten into the water. The hull pushes the surface up ahead and leaves a hollow behind; the
+    // waves it raises run at a third of the ship's own speed, which is what lays a wake open at Kelvin's 19.5 degrees.
+    this.mWake = pass(`out vec4 o; uniform sampler2D prev; uniform vec2 shift; uniform float dt, size, speed, t; uniform vec4 ship, stir[8]; ${NOISE}
+      void main(){ vec2 q=vUv+shift; vec2 e=vec2(1./768.,0.); vec4 z=vec4(0.); float rim=max(abs(vUv.x-.5),abs(vUv.y-.5)); if(rim>.496){ o=z; return; }
+        vec4 p=texture(prev,q), n1=texture(prev,q+e), n2=texture(prev,q-e), n3=texture(prev,q+e.yx), n4=texture(prev,q-e.yx), bl=(n1+n2+n3+n4)*.25;
+        float dx=size/768., c=min(max(speed,2.5)*.334,.6*dx/max(dt,1e-3)), lap=(bl.g-p.g)*4./(dx*dx);
+        vec2 w=(vUv-.5)*size-ship.xy, f=ship.zw, s=vec2(-f.y,f.x), l=vec2(dot(w,f),dot(w,s)); // along, across
+        float k=clamp(speed/13.,0.,1.5), n=vn(w*.55+t*1.7)*.6+vn(w*1.9-t*2.3)*.4, side=abs(l.y);
+        // the hull's plan at the waterline
+        float half_=4.5*sqrt(max(0.,1.-pow(max(0.,(l.x+4.)/21.),2.)))*step(-19.,l.x);
+        float push=exp(-dot(l-vec2(15.5,0.),l-vec2(15.5,0.))*.11)-.42*exp(-dot((l-vec2(-19.,0.))*vec2(1.,.8),l-vec2(-19.,0.))*.07);
+        float v=p.b+(c*c*lap)*dt, h=p.g; v*=exp(-dt*.16); v+=dt*k*k*push*15.*(.45+.5*n+.75*sin(t*8.6+2.*vn(w*.2+t))); /* she shoulders the sea in pulses, so the arms break into short crests, one behind the other */ h=(h+v*dt)*exp(-dt*(.17+smoothstep(.4,.496,rim)*4.)); h=mix(h,bl.g,min(.5,dt*1.1)); h=clamp(h,-1.6,1.6);
+        // foam opens into holes as it ages, and the water under it stays pale
+        vec2 g=vec2(n1.g-n2.g,n3.g-n4.g)/(2.*dx); float fr=mix(p.r,bl.r,min(1.,dt*.9))*exp(-dt*.17)-dt*.012, ar=mix(p.a,bl.a,min(1.,dt*2.2))*exp(-dt*.16);
+        float hull=smoothstep(1.5,.1,abs(side-half_-.35))*smoothstep(19.,14.,l.x)*smoothstep(-20.,-16.,l.x)*(.45+.55*smoothstep(-6.,14.,l.x));
+        float bow=smoothstep(3.2,.5,length((l-vec2(16.5,0.))*vec2(.8,1.)));
+        float wide=vn(w*.13-t*.9), swirl=vn(vec2(l.y*.5+t*.6,t*1.35)), stern=smoothstep(2.6+3.4*wide+1.6*n,.6,side)*(.3+.6*wide+.55*swirl)*smoothstep(-26.,-21.,l.x)*smoothstep(-15.,-18.5,l.x);
+        float lip=smoothstep(.3,.62,length(g))*smoothstep(70.,25.,length(l));
+        // the two arms: water shouldered aside at the bow keeps tumbling outwards, in short crests set across the arm
+        float back=15.5-l.x, arm=2.4+back*.3, wing=0.; if(back>0.&&back<58.&&abs(side-arm)<7.){ float crest=smoothstep(.1,.75,sin(back*.62-side*.9+vn(w*.21)*3.)*.5+n*.75); wing=exp(-pow((side-arm)/(.7+back*.035),2.))*smoothstep(0.,3.,back)*smoothstep(58.,10.,back)*crest; }
+        fr=max(fr,clamp((hull*.66*smoothstep(.32,.72,n)+bow*(.45+.8*n)+stern*(.2+.62*smoothstep(.35,.8,n))+wing*.62+lip*(.15+.75*n))*min(k,1.1),0.,1.)); ar=max(ar,clamp((bow*.5+stern*(.25+n)+hull*.5*n+wing*.4)*k,0.,1.));
+        for(int i=0;i<8;i++){ vec4 s=stir[i]; if(s.w<=0.) break; float D=length((vUv-.5)*size-s.xy)/s.z, r=smoothstep(1.5,.45,D+(n-.5)*.9)*s.w; fr=max(fr,r*(.3+.8*smoothstep(.3,.7,n))); ar=max(ar,r*.8); } // whatever else has broken the surface
+        o=vec4(max(fr,0.),h,v,ar); }`,
+      { prev: { value: null }, shift: { value: new THREE.Vector2() }, dt: { value: 0 }, size: { value: this.wakeSize }, speed: { value: 0 }, t: U.uTime, uNoise: U.uNoise, ship: { value: new THREE.Vector4(0, 0, 1, 0) }, stir: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } });
 
     this.u = {
       ...U,
@@ -77,6 +91,7 @@ export class Ocean {
       uLand: { value: null }, uLandBox: { value: Array.from({ length: LANDS }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) },
       uDeep: { value: new THREE.Color(0.004, 0.03, 0.045) }, uScat: { value: new THREE.Color(0.01, 0.16, 0.17) }, uShal: { value: new THREE.Color(0.06, 0.5, 0.46) },
       uGlow: { value: 0 }, uClear: { value: 0.3 }, uSea: this.waves.sea,
+      uBow: { value: this.bow }, uShip: { value: new THREE.Vector4(1e6, 0, 0, 1) }, uLost: { value: this.waves.lost }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uHs: { value: 1 }, uBot: { value: new THREE.Vector4(1e6, 1e6, 1, 0) }, uPix: { value: 0.001 }, uYaw: { value: 0 }, uWind: { value: new THREE.Vector2(...(WIND as [number, number])) },
     };
     const land = new THREE.DataArrayTexture(new Uint16Array(LANDS).fill(THREE.DataUtils.toHalfFloat(-60)), 1, 1, LANDS);
     land.format = THREE.RedFormat; land.type = THREE.HalfFloatType; land.needsUpdate = true;
@@ -84,99 +99,126 @@ export class Ocean {
 
     const LAND = `uniform highp sampler2DArray uLand; uniform vec4 uLandBox[${LANDS}];
       float landH(vec2 p){ float h=-60.; for(int i=0;i<${LANDS};i++){ vec2 q=(p-uLandBox[i].xy)/uLandBox[i].z; if(max(abs(q.x),abs(q.y))<1.) h=max(h,texture(uLand,vec3(q*.5+.5,float(i))).r); } return h; }`;
+    const n = opts.n, at = (c: number, x: string) => `${x}/${LENGTHS[c].toFixed(2)}+${(0.5 / n).toFixed(7)}`, lod = (c: number) => `max(0.,e+${Math.log2(n / LENGTHS[c]).toFixed(4)})`;
     const mat = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: true,
-      vertexShader: `precision highp float; precision highp sampler2D; in vec3 position; uniform mat4 projectionMatrix, viewMatrix; uniform vec3 cameraPosition;
-        uniform sampler2D d0,d1,d2,uWake; uniform vec4 uWakeBox; ${LAND}
-        out vec3 vP; out vec2 vX; out float vH; out float vL;
-        void main(){ vec2 x=position.xz+cameraPosition.xz; float cell=position.y, dist=length(position.xz);
-          float l=landH(x), amp=mix(.10,1.,smoothstep(1.,14.,-l)); float e=log2(max(cell,.02)); vec3 d=vec3(0.);
-          d+=textureLod(d0,x/${LENGTHS[0].toFixed(2)},max(0.,e+log2(${(256 / LENGTHS[0]).toFixed(4)}))).xyz*amp;
-          d+=textureLod(d1,x/${LENGTHS[1].toFixed(2)},max(0.,e+log2(${(256 / LENGTHS[1]).toFixed(4)}))).xyz*amp*exp(-dist*.0012);
-          d+=textureLod(d2,x/${LENGTHS[2].toFixed(2)},max(0.,e+log2(${(256 / LENGTHS[2]).toFixed(4)}))).xyz*exp(-dist*.06);
-          vec2 w=(x-uWakeBox.xy)/uWakeBox.z+.5; if(w.x>0.&&w.y>0.&&w.x<1.&&w.y<1.) d.y+=texture(uWake,w).g*.55;
-          d*=1.-smoothstep(3500.,7000.,dist); vX=x; vH=d.y; vL=l; vP=vec3(x.x,0.,x.y)+d; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-      fragmentShader: `precision highp float; precision highp sampler2D; in vec3 vP; in vec2 vX; in float vH; in float vL; out vec4 o;
-        uniform vec3 cameraPosition; uniform float uTime; uniform vec3 uSunDir, uSunCol, uDeep, uScat, uShal; uniform float uGlow,uSea,uClear;
-        uniform sampler2D d0,d1,d2,g0,g1,g2,uFoam,uRefl,uWake; uniform mat4 uReflM; uniform vec4 uWakeBox;
+      glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: true, side: THREE.DoubleSide,
+      vertexShader: `precision highp float; precision highp sampler2D; in vec3 position; uniform mat4 projectionMatrix, viewMatrix; uniform vec3 cameraPosition; uniform float uYaw;
+        uniform sampler2D d0,d1,d2,uWake; uniform vec4 uWakeBox,uShip; ${LAND}
+        out vec3 vP; out vec2 vX; out float vH; flat out vec3 vAmb; ${SKY}
+        void main(){ float u=position.x, r=position.y, a=uYaw+3.14159265*(.3*u+.7*u*u*u), cell=max(position.z,r*3.14159265*(.3+2.1*u*u)*${(2 / opts.ang).toFixed(6)}), e=log2(cell)-.3;
+          vec2 x=vec2(cos(a),sin(a))*r+cameraPosition.xz; float sh=smoothstep(.6,9.,-landH(x));
+          vec3 d=textureLod(d0,${at(0, "x")},${lod(0)}).xyz*mix(${SHOAL[0].toFixed(3)},1.,sh)+textureLod(d1,${at(1, "x")},${lod(1)}).xyz*mix(${SHOAL[1].toFixed(3)},1.,sh); if(cell<2.) d+=textureLod(d2,${at(2, "x")},${lod(2)}).xyz;
+          vec2 w=(x-uWakeBox.xy)/uWakeBox.z+.5; if(w.x>0.&&w.y>0.&&w.x<1.&&w.y<1.) d.y+=textureLod(uWake,w,0.).g;
+          { vec2 q=x+d.xz-uShip.xy, l=vec2(dot(q,uShip.zw),dot(q,vec2(-uShip.w,uShip.z))); vec2 h=vec2((l.x+1.5)/16.5,l.y/3.6); d.y-=3.4*smoothstep(1.,.6,dot(h,h)); } // no sea inside the ship
+          d*=1.-smoothstep(4000.,8000.,r); vX=x; vAmb=sky(vec3(0.,1.,0.),7.5); vH=d.y; vP=vec3(x.x,0.,x.y)+d; if(r>${(END - 1).toFixed(1)}) vP.y=max(cameraPosition.y,0.); /* the last ring stands up to the horizon, so no sky shows under it */ gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+      fragmentShader: `precision highp float; precision highp sampler2D; in vec3 vP; in vec2 vX; in float vH; flat in vec3 vAmb; out vec4 o;
+        uniform vec3 cameraPosition; uniform float uTime; uniform vec3 uSunDir, uSunCol, uDeep, uScat, uShal, uGain; uniform float uGlow,uSea,uClear,uHs,uPix,uCover; uniform vec2 uWind; uniform vec4 uBot;
+        uniform sampler2D d0,d1,d2,g0,g1,g2,uFoam,uRefl,uWake,uLost; uniform mat4 uReflM; uniform vec4 uWakeBox;
         ${NOISE}${SKY}${FOG}${LAND}
+        vec4 lost(float w){ return textureLod(uLost,vec2((log2(w)+7.)*.0625,.5),0.); }
         void main(){
-          vec3 toC=cameraPosition-vP; float dist=length(toC); vec3 V=toC/dist;
-          vec2 u0=vX/${LENGTHS[0].toFixed(2)}, u1=vX/${LENGTHS[1].toFixed(2)}, u2=vX/${LENGTHS[2].toFixed(2)};
-          float gust=.62+.75*smoothstep(.25,.8,fbm(vX*.006+uTime*.012)); // cat's paws: wind never lands evenly
-          float land=landH(vX), depth=max(0.,vP.y-land), shoal=mix(.12,1.,smoothstep(1.,14.,-land));
-          vec4 a=texture(g0,u0)*shoal, b=texture(g1,u1)*mix(.22,1.,shoal), c=texture(g2,u2)*gust*mix(.7,1.,shoal);
-          // the finest ripples are one more, turned, look at the smallest band
-          mat2 rot=mat2(.8,.6,-.6,.8); vec4 m=texture(g2,rot*u2*3.7); m.xy=m.xy*rot; float near=exp(-dist*.02);
-          // ripples smaller than a pixel can't be drawn, only sparkle: turn them into a duller mirror instead
-          float px=max(length(dFdx(vX)),length(dFdy(vX))), fine=exp(-px*3.), mid=exp(-px*.55); near*=fine;
-          vec4 g=a+b*mid+c*fine; g.xy+=m.xy*.42*gust*near;
-          vec3 N=normalize(vec3(-g.x/(1.+max(-.6,g.z)),1.,-g.y/(1.+max(-.6,g.w))));
-          float far=1.-exp(-dist*.0016);
-          N=normalize(mix(N,vec3(0.,1.,0.),far*.55));
-          if(dot(N,V)<.02) N=normalize(N+V*(.02-dot(N,V)));
-          float NV=max(dot(N,V),.001), rough=mix(.05,.26,far)+.03*gust+.12*(1.-fine)+.13*(1.-mid);
-          float F=.02+.98*pow(1.-NV,5.*exp(-2.69*rough))/(1.+22.7*pow(rough,1.5));
-          vec3 R=reflect(-V,N); R.y=abs(R.y)+.004; R=normalize(R);
-          vec3 refl=sky(R,rough*13.+1.);
-          vec4 rp=uReflM*vec4(vP.x,0.,vP.z,1.); vec2 ruv=rp.xy/rp.w+N.xz*vec2(.055,.12)*clamp(28./dist+.35,.0,1.);
-          vec4 pr=vec4(0.); for(int i=0;i<4;i++){ float s=float(i)-1.5; pr+=texture(uRefl,ruv+vec2(s*.0012,s*.007)*(1.+far*2.)); } pr*=.25;
+          vec2 X1=dFdx(vX), X2=dFdy(vX); vec3 toC=cameraPosition-vP; float dist=length(toC); vec3 V=toC/dist; vec2 vh=normalize(toC.xz+1e-4), vs=vec2(-vh.y,vh.x);
+          vec2 u0=${at(0, "vX")}, u1=${at(1, "vX")}, u2=${at(2, "vX")};
+          float gust=.66+.68*smoothstep(.25,.8,fbm(vX*.006-uWind*uTime*.05)); // cat's paws: wind never lands evenly
+          float land=landH(vP.xz), depth=max(0.,vP.y-land), sh=smoothstep(.6,9.,-land), k0=mix(${SHOAL[0].toFixed(3)},1.,sh), k1=mix(${SHOAL[1].toFixed(3)},1.,sh), k2=gust*mix(.75,1.,sh);
+          vec4 b1=texture(g1,u1,.8)*k1, b2=texture(g2,u2,2.)*k2, g=texture(g0,u0)*k0+b1+b2; float pinch=-(b1.z+b1.w)*2.4-(b2.z+b2.w)*.7; // where the smaller waves are squeezed together
+          mat2 rot=mat2(.8,.6,-.6,.8); vec4 m=texture(g2,rot*u2*3.7,2.2); m.xy=m.xy*rot; g.xy+=m.xy*.3*k2; // the finest ripples are one more, turned, look at the smallest band
+          vec2 w=(vX-uWakeBox.xy)/uWakeBox.z+.5; vec4 wk=vec4(0.); if(w.x>.004&&w.y>.004&&w.x<.996&&w.y<.996){ wk=textureLod(uWake,w,0.); vec2 e=vec2(1./768.,0.); g.xy+=vec2(textureLod(uWake,w+e,0.).g-textureLod(uWake,w-e,0.).g,textureLod(uWake,w+e.yx,0.).g-textureLod(uWake,w-e.yx,0.).g)*768./(2.*uWakeBox.z); }
+          vec2 S=vec2(g.x/(1.+max(-.65,g.z)),g.y/(1.+max(-.65,g.w))); // slope of the surface along world x and z
+          // the bottle: water climbs it, rings run out from it, and a little froth stays where it rubs
+          float froth=0., tight=0.; { vec2 b=vP.xz-uBot.xy; if(abs(b.x)+abs(b.y)<2.){ vec2 l=vec2(dot(b,uBot.zw),dot(b,vec2(-uBot.w,uBot.z))), e=l/vec2(1.75,1.); float d=length(e)-.2, n=vn(vX*5.+uTime*.35); vec2 out_=normalize(uBot.zw*e.x/1.75+vec2(-uBot.w,uBot.z)*e.y+1e-5); vec2 lace=d<.3?textureGrad(uFoam,vX*.83+uTime*.004,X1*.83,X2*.83).rg:vec2(0.);
+            S+=out_*(sin(d*30.-uTime*4.6+n*1.5)*.13*exp(-max(d,0.)*3.4)*smoothstep(1.3,.5,d)-.35*exp(-max(d,0.)*26.)); tight=exp(-max(d,0.)*9.); float c=smoothstep(.15,-.02,d+(.5-n)*.2)*(.5+.42*n); froth=smoothstep(1.-c,1.25-c,lace.r*.62+lace.g*.4)*smoothstep(.0,.2,c); } }
+
+          // Waves too small for this pixel have been averaged out of S by the mip chain. They are still there: their slope
+          // becomes roughness, more of it along the line of sight, where a pixel covers more water.
+          float fs=max(1e-3,dist*uPix), fl=fs/max(.03,abs(V.y)); fs=max(fs,fl*.125)*2.8; fl*=2.8; /* the lookups lean to the soft side of the mip chain, so nothing crawls */ vec4 k3=vec4(k0,k1,k2,.3*k2)*uGain.xyzz; k3*=k3;
+          vec2 Sx=dFdx(S), Sy=dFdy(S); float mic=.00016+.0022*k3.z+min(.03,.35*(dot(Sx,Sx)+dot(Sy,Sy))), sv=sqrt(mic+.5*dot(lost(fl),k3)), ss=sqrt(mic+.5*dot(lost(fs),k3));
+          bool under=!gl_FrontFacing; vec3 N=normalize(vec3(-S.x,1.,-S.y));
+          vec3 amb=vAmb, L=uSunDir;
+          if(under){ // the ceiling, seen from below: a round window on the sky, and a mirror past its edge
+            vec3 T=refract(-V,-N,1.33); float win=dot(T,T)>0.?1.-pow(1.-clamp(dot(T,N),0.,1.),4.):0.; vec3 wc=(uDeep*1.5+uScat*.7)*(amb+uSunCol*.25*max(L.y,.1));
+            vec3 c=mix(wc*1.3,dot(T,T)>0.?sky(normalize(vec3(T.x,abs(T.y),T.z)),1.)*vec3(.5,.8,.8):wc,win*.85); o=vec4(mix(wc,c,exp(-dist*.05)),1.); return; }
+
+          // of a rough patch we see mostly the faces turned our way, the more so the lower we look
+          float t=max(V.y,.0)/max(1e-3,length(V.xz)), tilt=sv*sv/sqrt(t*t+.64*sv*sv+1e-6);
+          vec2 Sr=S-vh*tilt; vec3 Nr=normalize(vec3(-Sr.x,1.,-Sr.y)); if(dot(Nr,V)<.03) Nr=normalize(Nr+V*(.03-dot(Nr,V)));
+          float NV=max(dot(N,V),.0), F=.02+.98*pow(1.-max(NV,.012),5.*exp(-2.69*sv))/(1.+22.7*pow(sv,1.5));
+          vec3 body0=uDeep*(amb+uSunCol*.12)+uScat*amb*.35;
+          vec3 R=reflect(-V,Nr); float open=smoothstep(-.3,.16,R.y); R.y=abs(R.y)+.003; R=normalize(R);
+          vec3 refl=min(sky(R,min(6.,3.+(sv+ss)*13.)),vec3(3.5));
+          // what stands near: follow the ray to about where the shore is, and look there in the mirrored picture
+          float reach=clamp(dist*.55,6.,70.); vec4 pr=vec4(0.); for(int i=0;i<3;i++){ float s=float(i)-1.; vec2 q=Sr+vh*sv*s*.8+vs*ss*(i==1?-.6:.3); vec3 r=reflect(-V,normalize(vec3(-q.x,1.,-q.y))); r.y=abs(r.y)+.002; vec4 h=uReflM*vec4(vP.x+r.x*reach,r.y*reach,vP.z+r.z*reach,1.); pr+=texture(uRefl,h.xy/h.w); } pr*=.3333;
           refl=mix(refl,pr.rgb/max(pr.a,1e-3),pr.a);
+          refl=mix(body0*1.6+refl*.22,refl,open); // a face turned into the next wave mirrors water
 
-          vec3 L=uSunDir, H=normalize(L+V); float NL=max(dot(N,L),0.), NH=max(dot(N,H),0.);
-          float al=mix(.0028,.02,far)+.002+.016*(1.-fine); float dn=NH*NH*(al-1.)+1.; float D=al/(3.14159*dn*dn);
-          float FH=.02+.98*pow(1.-max(dot(H,V),0.),5.);
-          vec3 spec=uSunCol*min(D*FH*.25/max(.12,NV),60.)*NL*smoothstep(-.02,.04,L.y); spec=min(spec,uSunCol*mix(9.,2.4,1.-fine));
+          // the sun, off every facet in the pixel that happens to face it
+          vec3 H=normalize(L+V); vec2 hs=-H.xz/max(H.y,.05), d=hs-S; float dv=dot(d,vh), ds=dot(d,vs), pdf=exp(-.5*min(60.,dv*dv/(sv*sv)+ds*ds/(ss*ss)))/(6.2832*sv*ss);
+          float FH=.02+.98*pow(1.-max(dot(H,V),0.),5.), hy=H.y*H.y; vec3 spec=uSunCol*FH*min(pdf/(4.*max(.14,NV)*hy*hy),420.)*.21*smoothstep(-.02,.04,L.y)*open*mix(1.,.3,uCover); // behind a lid of cloud there is a bright patch, not a sun
 
-          vec3 amb=sky(vec3(0.,1.,0.),7.5);
-          float crest=max(0.,vH+.35);
-          float through=pow(max(dot(L,-V),0.),4.)*pow(.5-.5*dot(L,N),3.);
-          vec3 scat=uScat*(uSunCol*(crest*1.15*through+.10*NL+.045*pow(NV,2.))+amb*(.30+.12*crest));
+          float NL=max(dot(N,L),0.), crest=clamp(vH/uHs+.42,0.,1.5), back=pow(max(dot(L,-V),0.),3.);
+          float thin=smoothstep(.05,.55,-dot(S,vh)*.0+length(S))*crest; // steep and high: little water between us and the light
+          vec3 scat=uScat*(uSunCol*(back*pow(.5-.5*dot(L,N),2.)*(1.7*crest*crest+1.4*thin)+.13*NL*(.5+crest)+.05*NV*NV)+amb*(.22+.42*crest));
           vec3 body=uDeep*(amb+uSunCol*.12)+scat;
-          float sh=exp(-depth*.16); vec3 lit=uSunCol*max(L.y,.05)*.55+amb*.8;
-          body=mix(body,uShal*lit*.62,sh*sh*.92*(1.-.35*uClear));
+          float shl=exp(-depth*.16); vec3 lit=uSunCol*max(L.y,.05)*.55+amb*.8;
+          body=mix(body,uShal*lit*.62,shl*shl*.92*(1.-.35*uClear));
 
           // foam: broken crests, the ship's wake, and the wash on the beach
-          float open_=smoothstep(.3,.95,uSea)*shoal*shoal; float c0=texture(d0,u0).a*open_, c1=texture(d1,u1).a*open_, cov=clamp(c0*.85*shoal+c1*.42*shoal*(.5+.5*gust),0.,1.);
-          vec3 ft=texture(uFoam,vX*.043+N.xz*.012).rgb, fs=texture(uFoam,rot*vX*.17+uTime*.004).rgb; float tex=mix(ft.r,fs.r,.42);
-          vec2 w=(vX-uWakeBox.xy)/uWakeBox.z+.5; vec2 wk=(w.x>0.&&w.y>0.&&w.x<1.&&w.y<1.)?texture(uWake,w).rg:vec2(0.);
-          float bn=fbm(vX*.09)*5.; float wash=pow(.5+.5*sin(depth*2.6+uTime*.85+bn),5.)*smoothstep(3.6,.3,depth)*.85+smoothstep(.42,.05,depth)*.95;
-          wash*=step(-30.,land)*mix(1.,.3,smoothstep(.08,.7,px)); // thinner than a pixel, it would only be a dashed line
-          cov=max(cov,max(wk.r*.96,wash)); float foam=smoothstep(1.-cov,1.-cov+.42,tex)*smoothstep(.02,.22,cov); foam=max(foam,cov*cov*.32);
-          foam*=mix(1.,.72,far);
-          vec3 fcol=vec3(.86,.9,.92)*(uSunCol*(.16+.62*max(dot(normalize(N+vec3(0.,.6,0.)),L),0.))*.32+amb*.78);
+          float c0=texture(d0,u0).a*sh*sh, c1=texture(d1,u1).a*sh*sh, px=min(fl,fs*8.);
+          float bn=0., wash=0.; if(land>-6.){ bn=vn(vX*.13)*1.6+vn(vX*.6)*.3; float ph=fract(depth*.36+uTime*.13+bn); wash=smoothstep(0.,.05,ph)*exp(-ph*3.6)*smoothstep(2.9,.3,depth)*.95; /* each wave arrives sharp and leaves lace behind it */ wash=max(wash,smoothstep(.34,.04,depth)*.8)*mix(1.,.3,smoothstep(.4,3.,px)); }
+          float cov=max(max(c0*1.7,c1*.6),max(wk.r,wash)), foam=0., glow=.5; vec3 fcol=vec3(0.);
+          if(max(cov,wk.a)>.004){
+            vec2 fw=vec2(dot(vX,uWind),dot(vX,vec2(-uWind.y,uWind.x))), pfw=vec2(dot(X1,uWind),dot(X1,vec2(-uWind.y,uWind.x))), qfw=vec2(dot(X2,uWind),dot(X2,vec2(-uWind.y,uWind.x)));
+            vec3 ft=textureGrad(uFoam,fw*vec2(.022,.05)+N.xz*.01,pfw*vec2(.022,.05),qfw*vec2(.022,.05)).rgb, fm=textureGrad(uFoam,rot*vX*.11+N.xz*.02,rot*X1*.11,rot*X2*.11).rgb, ff=textureGrad(uFoam,rot*vX.yx*.37+uTime*.003,rot*X1.yx*.37,rot*X2.yx*.37).rgb; glow+=.5*fm.g;
+            float air=max(wk.a,c0*.55)*(.35+.9*fm.b); body+=(uShal*.12+uScat*.8+uDeep*2.)*lit*air*.6; // air beaten into the water
+            float tex=ft.r*.42+fm.r*.34+ff.g*.24, streak=smoothstep(.45,.8,textureGrad(uFoam,fw*vec2(.006,.075),pfw*vec2(.006,.075),qfw*vec2(.006,.075)).b);
+            cov=clamp(c0*(.42+.5*c1+.3*streak+.85*clamp(pinch,-.45,.6))+c1*.4*gust*(.35+c0),0.,1.);
+            cov=max(cov,max(wk.r,wash)); float hard=smoothstep(1.-cov,1.-cov+.34,tex+.05)*smoothstep(.02,.25,cov)*(.45+.55*smoothstep(.2,.75,cov)); foam=mix(max(hard,cov*cov*.25),cov*.55,smoothstep(.5,5.,px)); // finer than a pixel, only its share of white is left
+            vec3 Nf=normalize(N+vec3(fm.g-ff.r,.6,fm.b-ff.g)*vec3(.9,1.,.9));
+            fcol=vec3(.84,.88,.9)*(uSunCol*(.05+.2*max(dot(Nf,L),0.)+.05*back)+amb*(.62+.3*foam))*(.72+.4*tex);
+          }
 
           vec3 col=mix(body,refl,F)+spec*(1.-foam);
-          col+=uGlow*vec3(.04,.55,.75)*(foam*.9+wk.g*1.6+c1*.25)*(.5+.5*fs.g);
-          col=mix(col,fcol,foam);
-          float alpha=clamp(max(max(1.-exp(-depth*mix(.75,.26,uClear)),F),foam),0.,1.); alpha*=smoothstep(.0,.10,depth);
+          col+=uGlow*vec3(.04,.55,.75)*(foam*.9+wk.a*1.2+c1*.25)*glow;
+          col=mix(col,fcol,foam*.94);
+          if(tight>.01){ col*=1.-.42*tight; col=mix(col,vec3(.8,.88,.9)*(amb*.8+uSunCol*(.02+.1*NL+.05*back)),froth*.6); }
+          float alpha=clamp(max(max(1.-exp(-depth*mix(.75,.26,uClear)),F),foam),0.,1.); alpha*=smoothstep(.0,.07,depth);
           o=vec4(applyAir(col,cameraPosition,vP),alpha);
         }`,
     });
-    this.mesh = new THREE.Mesh(disc(opts.ang, opts.rings, 0.7, 9000), mat);
+    this.mesh = new THREE.Mesh(disc(opts.ang, opts.step, opts.wide), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
+    this.mesh.add(spindrift(opts.n > 128 ? 3800 : 1200, this.u, LENGTHS[0], LENGTHS[1]), bowSpray(opts.n > 128 ? 1100 : 320, this.u));
   }
   private reflScale: number;
 
-  setSize(w: number, h: number) { this.refl.setSize(Math.max(2, Math.round(w * this.reflScale)), Math.max(2, Math.round(h * this.reflScale))); }
+  private h = 800;
+  setSize(w: number, h: number) { this.h = h; this.refl.setSize(Math.max(2, Math.round(w * this.reflScale)), Math.max(2, Math.round(h * this.reflScale))); }
 
   update(t: number, dt: number, ship: { x: number; z: number; fx: number; fz: number; speed: number }) {
     this.waves.update(t);
     const { disp: d, deriv: g } = this.waves, u = this.u;
     u.d0.value = d[0]; u.d1.value = d[1]; u.d2.value = d[2]; u.g0.value = g[0]; u.g1.value = g[1]; u.g2.value = g[2];
-    const m = this.mWake.uniforms, S = this.wakeSize;
-    m.shift.value.set((ship.x - this.wakeC.x) / S, (ship.z - this.wakeC.y) / S);
-    this.wakeC.set(ship.x, ship.z);
-    m.dt.value = dt; m.speed.value = ship.speed; m.ship.value.set(0, 0, ship.fx, ship.fz); m.prev.value = this.wake[this.wi].texture;
+    this.mesh.children[0].visible = this.waves.sea.value > 0.64; this.mesh.children[1].visible = ship.speed > 2.5;
+    const m = this.mWake.uniforms, S = this.wakeSize, px = S / 768, X = Math.round(ship.x / px) * px, Z = Math.round(ship.z / px) * px; // moved by whole cells, so foam that lies still stays sharp
+    const G = gains(this.waves.sea.value), st = this.waves.stat; u.uGain.value.set(G[0], G[1], G[2]); u.uHs.value = 4 * Math.sqrt(st[0].h * G[0] ** 2 + st[1].h * G[1] ** 2);
+    m.shift.value.set((X - this.wakeC.x) / S, (Z - this.wakeC.y) / S);
+    this.wakeC.set(X, Z);
+    m.dt.value = dt; m.speed.value = ship.speed; m.ship.value.set(ship.x - X, ship.z - Z, ship.fx, ship.fz); m.prev.value = this.wake[this.wi].texture;
+    (m.stir.value as THREE.Vector4[]).forEach((q, i) => { const s = this.stir[i]; if (s) q.set(s.x - X, s.y - Z, s.z, s.w); else q.w = 0; });
     this.wi ^= 1;
     blit(this.r, this.mWake, this.wake[this.wi]);
-    u.uWake.value = this.wake[this.wi].texture; u.uWakeBox.value.set(ship.x, ship.z, S, 0);
+    u.uShip.value.set(ship.x, ship.z, ship.fx, ship.fz);
+    const bx = ship.x + ship.fx * 17, bz = ship.z + ship.fz * 17, y = this.waves.height(bx, bz, t), rise = dt > 1e-3 ? clamp((y - this.bowY) / dt, -4, 4) : 0, now = Math.floor(t * 30), k = clamp(ship.speed / 13, 0, 1.5);
+    this.bowY = y; this.slam = damp(this.slam, clamp(0.3 + rise * 0.55, 0, 1.7), 9, dt); // she throws most when the sea comes up to meet her
+    if (now < this.slot || now - this.slot > 64) this.slot = now - 1;
+    if (now > this.slot) { const D = this.bow.image.data as Float32Array; for (; this.slot < now; ) { this.slot++; const o = (this.slot % 64) * 4; D[o] = bx; D[o + 1] = y; D[o + 2] = bz; D[o + 3] = k * k * this.slam; D[o + 256] = ship.fx; D[o + 257] = ship.fz; D[o + 258] = ship.speed; } this.bow.needsUpdate = true; }
+    u.uWake.value = this.wake[this.wi].texture; u.uWakeBox.value.set(X, Z, S, 0);
   }
 
   /** Mirrors the scene in the mean sea plane. The surface then bends that picture by its own slope. */
   reflect(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
-    const v = this.vcam;
+    const v = this.vcam, d = cam.matrixWorld.elements; this.u.uYaw.value = Math.atan2(-d[10], -d[8]); this.u.uPix.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.h;
     v.copy(cam, false);
     v.matrixAutoUpdate = false;
     const F = new THREE.Matrix4().makeScale(1, -1, 1);

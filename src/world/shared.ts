@@ -53,7 +53,7 @@ vec3 sky(vec3 d, float lod){
 /** Air: colour comes from the sky behind the object, so distance always sits in the picture. */
 export const FOG = /* glsl */ `
 uniform vec4 uFog;
-vec3 airColor(vec3 d){ return sky(normalize(vec3(d.x,max(d.y,.0)+.035,d.z)),5.5)*uFog.w; }
+vec3 airColor(vec3 d){ return sky(normalize(vec3(d.x,max(d.y,.0)+.035+1.4*smoothstep(.45,1.,-d.y),d.z)),5.5)*uFog.w; } // straight down there is no bearing to read a horizon at
 float airDepth(vec3 cam, vec3 p){
   vec3 r=p-cam; float dist=length(r); vec3 d=r/max(dist,1e-3);
   float o=dist*uFog.x;

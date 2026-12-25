@@ -5,9 +5,9 @@ import type { Item } from "@/content";
 /** The longer account of one thing. */
 export default function Log({ item, onClose }: { item: Item; onClose: () => void }) {
   const box = useRef<HTMLElement>(null);
-  useEffect(() => { const back = document.activeElement as HTMLElement | null; box.current?.focus({ preventScroll: true }); return () => back?.focus?.({ preventScroll: true }); }, []);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
   return (
-    <aside className="log" role="dialog" aria-labelledby="log-title" tabIndex={-1} ref={box}>
+    <aside className="log" role="dialog" aria-modal="true" aria-labelledby="log-title" tabIndex={-1} ref={box}>
       <button className="shut" onClick={onClose}>Close</button>
       <h2 id="log-title">{item.title}</h2>
       {item.when && <p className="when">{item.when}</p>}

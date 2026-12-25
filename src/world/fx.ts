@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { FOG, NOISE, SKY, U } from "./shared";
+import { FOG, NOISE, SKY, U, rng } from "./shared";
 
 /** Specks in the air: embers, fireflies, spray, rain. Moved entirely on the GPU. */
 export function specks(n: number, box: [number, number, number], o: { color: number; power: number; size: number; vel: [number, number, number]; wander: number; blink?: number; streak?: boolean; soft?: boolean }) {
@@ -47,3 +47,32 @@ export function beam(len: number, r0: number, r1: number, color: number, power: 
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = 8;
   return me;
 }
+
+/** Water in the air. Quads drawn out along their own path, lit by the sun and the sky, never adding light of their own. */
+function mist(n: number, u: Record<string, THREE.IUniform>, body: string) {
+  const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1), r = new Float32Array(n * 4), rand = rng(5); g.index = q.index; g.setAttribute("position", q.getAttribute("position"));
+  for (let i = 0; i < n * 4; i++) r[i] = rand(); g.setAttribute("r", new THREE.InstancedBufferAttribute(r, 4)); g.instanceCount = n;
+  const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, uniforms: u,
+    vertexShader: `precision highp float; precision highp sampler2D; in vec3 position; in vec4 r; uniform mat4 projectionMatrix,viewMatrix; uniform vec3 cameraPosition; uniform float uTime,uSea; uniform vec2 uWind; uniform sampler2D d0,d1,uBow; out vec2 q; out float a,sd,fine; flat out vec3 amb; flat out vec4 air; ${SKY}${FOG} out vec3 vP;
+      float h1(float x){ return fract(sin(x*12.9898)*43758.5453); }
+      void main(){ vec3 p=vec3(0.),v=vec3(0.,1.,0.); float size=0.,k=1.; a=0.; sd=r.w; fine=0.; ${body}
+        q=position.xy; vP=p; amb=vec3(0.); air=vec4(0.); a*=smoothstep(1.5,9.,length(cameraPosition-p)); if(a<.006){ gl_Position=vec4(2.,2.,2.,1.); return; }
+        vec4 c=viewMatrix*vec4(p,1.); vec2 d=(mat3(viewMatrix)*v).xy; float l=length(d); d=l>1e-3?d/l:vec2(0.,1.); k=1.+(k-1.)*min(1.,l/6.); c.xy+=(d*position.y*k+vec2(d.y,-d.x)*position.x)*size; amb=sky(vec3(0.,1.,0.),7.); air=vec4(airColor(normalize(p-cameraPosition)),airDepth(cameraPosition,p)); gl_Position=projectionMatrix*c; }`,
+    fragmentShader: `precision highp float; precision highp sampler2D; in vec2 q; in float a,sd,fine; flat in vec3 amb; flat in vec4 air; in vec3 vP; out vec4 o; uniform vec3 cameraPosition,uSunDir,uSunCol; uniform float uTime; ${NOISE}
+      float beads(vec2 p){ vec2 i=floor(p),f=fract(p),h=h22(i); float r=.05+.3*h12(i+7.)*h.y; return smoothstep(r,r*.45,length((f-.35-.3*h)*vec2(1.,.62))); }
+      void main(){ float d=length(q)*2.; if(d>1.) discard; float n=fbm(q*(1.3+sd)+sd*37.)*.6+fbm(q*5.1+sd*91.)*.4, k=mix(smoothstep(1.,.1,d+(.52-n)*2.6),beads(q*(6.+5.*sd)+sd*53.)*smoothstep(1.,.55,d+(.5-n)*1.2),fine)*a; // a cloud of vapour, or a handful of drops if(k<.004) discard;
+        vec3 D=normalize(vP-cameraPosition); float mu=max(0.,dot(D,uSunDir)); vec3 c=vec3(.86,.9,.93)*(amb*.85+uSunCol*(.05+.32*pow(mu,6.)+.05*n)); o=vec4(mix(c,air.rgb,air.a),k); }` });
+  const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = 9; return me;
+}
+/** Torn off the crests by the wind, wherever the sea nearby is breaking. */
+export const spindrift = (n: number, u: Record<string, THREE.IUniform>, L0: number, L1: number) => mist(n, u, `
+        float T=1.5+1.3*r.w, x=uTime/T+r.z, t=fract(x), i=floor(x); const float B=190.; vec2 s=vec2(fract(r.x+h1(i+r.w*7.)),fract(r.y+h1(i*1.7+r.z*9.)))*B, b=cameraPosition.xz+mod(s-cameraPosition.xz,B)-B*.5;
+        vec4 A=textureLod(d0,b/${L0.toFixed(2)},0.); float f=smoothstep(.35,.8,A.a)*smoothstep(.62,1.05,uSea); if(f>.01){ vec3 D=A.xyz+textureLod(d1,b/${L1.toFixed(2)},0.).xyz; float w=5.+7.*uSea*r.w;
+          v=vec3(uWind.x*w,(1.2+2.6*r.z)*(1.-1.5*t),uWind.y*w); p=vec3(b.x,0.,b.y)+D+vec3(uWind.x*w*t*T*.6,(1.2+2.6*r.z)*t*(1.-.75*t)*T*.55+.1,uWind.y*w*t*T*.6);
+          fine=step(.6,r.x); size=(.5+1.5*r.w)*(.6+1.5*t); k=2.4; a=f*smoothstep(0.,.18,t)*smoothstep(1.,.35,t)*.42*smoothstep(B*.5,B*.32,length(b-cameraPosition.xz)); }`);
+/** Thrown up by the stem. Each drop remembers where the bow was, and how hard it struck, when it left the water. */
+export const bowSpray = (n: number, u: Record<string, THREE.IUniform>) => mist(n, u, `
+        float T=1.15+.55*r.w, x=uTime/T+r.z, t=fract(x), born=(floor(x)-r.z)*T; int sl=int(mod(floor(born*30.),64.)); vec4 A=texelFetch(uBow,ivec2(sl,0),0), H=texelFetch(uBow,ivec2(sl,1),0);
+        if(A.w>.02&&born>0.){ float i=floor(x), s=r.x<.5?-1.:1., e=h1(i+r.y*31.), g=h1(i*2.3+r.w*17.), drop=step(.62,r.y), back=e*e*5.; vec2 fw=H.xy, sd2=vec2(-fw.y,fw.x)*s, hz=sd2*(1.6+3.6*g)*(.6+.5*A.w)+fw*H.z*(.62-.25*e); float up=(2.2+4.6*h1(i*3.1+r.x*13.))*(.45+.62*A.w)*mix(.7,1.,drop), S=t*T;
+          p=vec3(A.x,A.y,A.z)+vec3(fw.x,0.,fw.y)*(-back)+vec3(sd2.x,0.,sd2.y)*(.35+back*.36); vec2 dr=hz*S*(1.-.22*S)+uWind*S*S*1.1; p+=vec3(dr.x,up*S-mix(3.4,4.9,drop)*S*S,dr.y); v=vec3(hz.x,up-9.8*S,hz.y);
+          fine=drop; size=mix(.8+2.6*t,(.3+.55*g)*(.6+.9*t),drop); k=mix(1.7,2.3,drop); a=smoothstep(0.,.08,t)*smoothstep(1.,.4,t)*min(1.,A.w)*mix(.17,.6,drop); }`);

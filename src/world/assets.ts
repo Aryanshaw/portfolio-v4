@@ -4,6 +4,9 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { weather } from "./shared";
 
 export const manager = new THREE.LoadingManager();
+// a file's address carries a mark of its contents (next.config.ts), so yesterday's model never meets today's code
+const marks: Record<string, string> = JSON.parse(process.env.ASSETS ?? "{}");
+for (const m of [manager, THREE.DefaultLoadingManager]) m.setURLModifier((u) => (marks[u] ? `${u}?v=${marks[u]}` : u));
 const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<string, Promise<THREE.Group>>();
 
@@ -29,6 +32,7 @@ export function model(name: string): Promise<THREE.Group> {
             weather(s); }
         }
       });
+      g.scene.animations = g.animations;
       return g.scene;
     });
     cache.set(name, p);

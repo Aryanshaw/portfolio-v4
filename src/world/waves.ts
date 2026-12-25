@@ -1,21 +1,37 @@
 import * as THREE from "three";
-import { blit, pass, rng } from "./shared";
+import { blit, clamp, lerp, pass, rng, smooth } from "./shared";
 
 /**
  * Spectral ocean (Tessendorf). Three wave bands are summed on the GPU by an inverse FFT each frame.
- * The largest waves are also summed on the CPU, from the same spectrum, so a hull rides the sea you see.
+ * The CPU sums the two longer bands again, from the same spectrum, on a coarse grid. So a hull rides the sea you see.
  */
 const G = 9.81;
-export const LENGTHS = [340, 57, 9.7];
-const CUT = [0, (2 * Math.PI * 6) / 57, (2 * Math.PI * 6) / 9.7, 1e9];
+export const LENGTHS = [410, 61, 9.1];
+const CUT = [0, (2 * Math.PI * 6) / LENGTHS[1], (2 * Math.PI * 6) / LENGTHS[2], 1e9];
+/** Where the wind blows to, and so where the waves run. */
+const DIR = 0.6; export const WIND = [-Math.cos(DIR), -Math.sin(DIR)];
+/** How hard each band runs, from one number for the weather. Rough water grows in its long waves first; a calm keeps its ripples. */
+export const gains = (s: number) => [s < 1 ? Math.pow(s, 1.45) : 1 + (s - 1) * 1.75, s < 1 ? Math.pow(s, 0.95) * smooth(s, 0, 0.3) : 1 + (s - 1) * 0.8, 0.7 * Math.pow(s, 0.6) * smooth(s, 0.02, 0.3)];
+/** Sideways pull towards the crests. As much as each sea takes before a crest folds through itself. */
+const chop = (s: number) => 1.42 / Math.max(1, 1 + (s - 1) * 0.75);
+/** How many deviations from flat a crest must pinch before it breaks. Below a fresh breeze nothing does. */
+const breaks = (s: number) => 1.35 + 3.1 * Math.max(0, 1 - s) - 0.45 * Math.max(0, s - 1);
+/** The CPU's grids: cells a side, and the shortest wave kept, in cycles across the band's tile. */
+const COARSE = [[128, 41], [64, 22]];
 
-type Mode = { kx: number; kz: number; w: number; re: number; im: number };
+type Grid = { n: number; L: number; m: number; at: Int32Array; k: Float64Array; y: Float64Array; x: Float64Array; z: Float64Array; o: Float64Array; rows: number[] };
 
 export class Waves {
   readonly n: number;
   disp: THREE.Texture[] = [];
   deriv: THREE.Texture[] = [];
-  private modes: Mode[] = [];
+  private grids: Grid[] = [];
+  /** Slope variance of each band made by waves shorter than twice a given footprint: 64 steps of log2(metres) from -7 to 9. */
+  lost!: THREE.DataTexture;
+  /** Variance of height and of slope for each band at gain 1. */
+  stat = [0, 1, 2].map(() => ({ h: 0, s: 0 }));
+  /** Ground under the sea, so waves die on a beach for the CPU too. */
+  ground: (x: number, z: number) => number = () => -60;
   private spec: THREE.WebGLRenderTarget;
   private ping: THREE.WebGLRenderTarget;
   private out: THREE.WebGLRenderTarget[][] = [];
@@ -27,9 +43,9 @@ export class Waves {
   /** 0..1.6: how rough the sea is here. */
   sea = { value: 1 };
 
-  constructor(private r: THREE.WebGLRenderer, n = 256, wind = 13, dir = 0.6) {
+  constructor(private r: THREE.WebGLRenderer, n = 256) {
     this.n = n;
-    const h0 = this.spectrum(n, wind, dir);
+    const h0 = this.spectrum(n);
     const type = THREE.HalfFloatType; // plenty at this size, and half the memory traffic
     r.extensions.has("EXT_color_buffer_float");
     const mk = () => new THREE.WebGLRenderTarget(n * 3, n, { count: 2, type, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
@@ -57,62 +73,81 @@ export class Waves {
       }`, { h0: { value: h0 }, t: { value: 0 }, L: { value: new THREE.Vector3(...LENGTHS) } });
     this.mFft = pass(`
       layout(location=0) out vec4 a; layout(location=1) out vec4 b;
-      uniform sampler2D s0, s1; uniform int sub; uniform bool horiz; const int N=${n};
+      uniform sampler2D s0, s1; uniform int sub; uniform bool horiz, two; const int N=${n};
       vec4 tw(vec2 w, vec4 v){ return vec4(w.x*v.x-w.y*v.y,w.x*v.y+w.y*v.x,w.x*v.z-w.y*v.w,w.x*v.w+w.y*v.z); }
+      // one butterfly reads two places; two in a row read four, and save a whole trip through memory
+      ivec2 at(ivec2 p,int c,int i){ return horiz?ivec2(c+i,p.y):ivec2(p.x,i); }
+      void half_(ivec2 p,int c,int i,int sub,out vec4 a,out vec4 b){ int hs=sub/2, e=(i/sub)*hs+(i%hs); ivec2 pe=at(p,c,e), po=at(p,c,e+N/2); float g=6.28318530718*float(i%sub)/float(sub); vec2 w=vec2(cos(g),sin(g)); a=texelFetch(s0,pe,0)+tw(w,texelFetch(s0,po,0)); b=texelFetch(s1,pe,0)+tw(w,texelFetch(s1,po,0)); }
       void main(){
-        ivec2 p=ivec2(gl_FragCoord.xy); int c=(p.x/N)*N; int i=horiz?p.x-c:p.y;
-        int hs=sub/2; int e=(i/sub)*hs+(i%hs); int o=e+N/2;
-        ivec2 pe=horiz?ivec2(c+e,p.y):ivec2(p.x,e), po=horiz?ivec2(c+o,p.y):ivec2(p.x,o);
-        float g=6.28318530718*float(i)/float(sub); vec2 w=vec2(cos(g),sin(g));
-        a=texelFetch(s0,pe,0)+tw(w,texelFetch(s0,po,0)); b=texelFetch(s1,pe,0)+tw(w,texelFetch(s1,po,0));
-      }`, { s0: { value: null }, s1: { value: null }, sub: { value: 2 }, horiz: { value: true } });
+        ivec2 p=ivec2(gl_FragCoord.xy); int c=(p.x/N)*N, i=horiz?p.x-c:p.y;
+        if(!two){ half_(p,c,i,sub,a,b); return; }
+        int S=sub*2, e=(i/S)*sub+(i%sub); float g=6.28318530718*float(i%S)/float(S); vec2 w=vec2(cos(g),sin(g)); vec4 a0,b0,a1,b1; half_(p,c,e,sub,a0,b0); half_(p,c,e+N/2,sub,a1,b1); a=a0+tw(w,a1); b=b0+tw(w,b1);
+      }`, { s0: { value: null }, s1: { value: null }, sub: { value: 2 }, horiz: { value: true }, two: { value: true } });
     this.mOut = pass(`
       layout(location=0) out vec4 a; layout(location=1) out vec4 b;
-      uniform sampler2D s0, s1, prev; uniform int c; uniform float dt, sea; const int N=${n}; const float LA=1.12;
+      uniform sampler2D s0, s1, prev; uniform int c; uniform float dt, sea, LA, cut, wide; uniform vec2 drift; const int N=${n};
       void main(){
         ivec2 p=ivec2(gl_FragCoord.xy), q=ivec2(p.x+c*N,p.y);
         vec4 d=texelFetch(s0,q,0)*sea, g=texelFetch(s1,q,0)*sea; // dx dz dy dxz | dyx dyz dxx dzz
-        float j=(1.+LA*g.z)*(1.+LA*g.w)-LA*LA*d.w*d.w;
-        float f=texelFetch(prev,p,0).a; f=max(f*exp(-dt*(c==0?.22:.5)), smoothstep(.0,1.,(c==0?.62:.5)-j));
+        float j=(1.+LA*g.z)*(1.+LA*g.w)-LA*LA*d.w*d.w, born=smoothstep(cut,cut-wide,j);
+        // what broke a moment ago slides down the wind, spreads and thins
+        vec2 u=(vec2(p)+.5)/float(N)-drift, e=vec2(1./float(N),0.); float f=textureLod(prev,u,0.).a, r=.25*(textureLod(prev,u+e,0.).a+textureLod(prev,u-e,0.).a+textureLod(prev,u+e.yx,0.).a+textureLod(prev,u-e.yx,0.).a);
+        f=mix(f,r,min(1.,dt*1.6))*exp(-dt*(c==0?.2:.55)); f=max(f-dt*.012,born);
         a=vec4(LA*d.x,d.z,LA*d.y,f); b=vec4(g.xy,LA*g.zw);
-      }`, { s0: { value: null }, s1: { value: null }, prev: { value: null }, c: { value: 0 }, dt: { value: 0 }, sea: this.sea });
+      }`, { s0: { value: null }, s1: { value: null }, prev: { value: null }, c: { value: 0 }, dt: { value: 0 }, sea: { value: 1 }, LA: { value: 1 }, cut: { value: 0 }, wide: { value: 0.1 }, drift: { value: new THREE.Vector2() } });
     this.expose();
   }
 
-  private spectrum(n: number, wind: number, dir: number) {
+  private spectrum(n: number) {
     const rand = rng(11);
     const gauss = () => Math.sqrt(-2 * Math.log(Math.max(rand(), 1e-9))) * Math.cos(2 * Math.PI * rand());
     const data = new Float32Array(n * 3 * n * 4);
-    const fetch = 4e5, wp = 22 * Math.pow((G * G) / (wind * fetch), 1 / 3), alpha = 0.076 * Math.pow((wind * wind) / (fetch * G), 0.22);
-    const cands: (Mode & { a: number })[] = [];
-    for (let c = 0; c < 3; c++) {
-      const dk = (2 * Math.PI) / LENGTHS[c];
-      const re = new Float32Array(n * n), im = new Float32Array(n * n);
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        const kx = (x < n / 2 ? x : x - n) * dk, kz = (y < n / 2 ? y : y - n) * dk, k = Math.hypot(kx, kz);
-        const g1 = gauss(), g2 = gauss();
-        if (k < Math.max(CUT[c], 1e-4) || k >= CUT[c + 1]) continue;
-        const w = Math.sqrt(G * k), sg = w <= wp ? 0.07 : 0.09;
-        const pk = Math.exp(-((w - wp) ** 2) / (2 * sg * sg * wp * wp));
-        let S = ((alpha * G * G) / w ** 5) * Math.exp(-1.25 * (wp / w) ** 4) * Math.pow(3.3, pk);
-        const th = Math.atan2(kz, kx) - dir, cs = Math.cos(th), spread = w < wp ? 7 : Math.max(0.9, 7 * Math.pow(w / wp, -1.9));
-        // cos^2s lobe, a little energy going the other way keeps it from looking combed
-        const norm = Math.sqrt(spread / Math.PI) * 0.62;
-        S *= norm * Math.pow(Math.max(0, 0.5 + 0.5 * cs), spread) + 0.012;
-        S *= Math.exp(-k * k * 0.00012);
-        const amp = Math.sqrt((2 * S * (G / (2 * w)) * dk * dk) / k) * (c === 0 ? 0.27 : c === 1 ? 0.4 : 0.42);
-        re[y * n + x] = g1 * amp; im[y * n + x] = g2 * amp;
-        if (c === 0 && k < 0.42) cands.push({ kx, kz, w, re: g1 * amp, im: g2 * amp, a: Math.hypot(g1, g2) * amp });
+    // two seas at once: what this wind has raised, and an older swell from further round
+    const sys = [{ wp: 1.12, a: 0.021, dir: DIR, p: 3.3, s: 9 }, { wp: 0.76, a: 0.0011, dir: DIR - 0.62, p: 5, s: 26 }];
+    const density = (k: number, th: number) => {
+      const w = Math.sqrt(G * k); let P = 0;
+      for (const o of sys) {
+        const sg = w <= o.wp ? 0.07 : 0.09, S = ((o.a * G * G) / w ** 5) * Math.exp(-1.25 * (o.wp / w) ** 4) * Math.pow(o.p, Math.exp(-((w - o.wp) ** 2) / (2 * sg * sg * o.wp * o.wp)));
+        const e = w < o.wp ? o.s : Math.max(1.1, o.s * Math.pow(w / o.wp, -1.7)); // short waves run more ways at once
+        P += S * (o === sys[1] && w > 1.6 ? 0 : 1) * (0.5 * Math.sqrt(e / Math.PI) * Math.pow(Math.max(0, 0.5 + 0.5 * Math.cos(th - o.dir)), e) + 0.004);
       }
+      return (P * G) / (2 * w) / k * Math.exp(-k * k * 0.00006);
+    };
+    const steps = 64, lost = new Float32Array(steps * 4), bins = [0, 1, 2].map(() => new Float64Array(steps));
+    for (let c = 0; c < 3; c++) {
+      const dk = (2 * Math.PI) / LENGTHS[c], re = new Float32Array(n * n), im = new Float32Array(n * n);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const kx = (x < n / 2 ? x : x - n) * dk, kz = (y < n / 2 ? y : y - n) * dk, k = Math.hypot(kx, kz), g1 = gauss(), g2 = gauss();
+        if (k < Math.max(CUT[c], 1e-4) || k >= CUT[c + 1]) continue;
+        const P = density(k, Math.atan2(kz, kx)) * dk * dk, amp = 0.5 * Math.sqrt(P);
+        re[y * n + x] = g1 * amp; im[y * n + x] = g2 * amp;
+        this.stat[c].h += P; this.stat[c].s += P * k * k;
+        bins[c][clamp(Math.floor(((Math.log2(Math.PI / k) + 7) / 16) * steps), 0, steps - 1)] += P * k * k;
+      }
+      for (let i = 0, sum = 0; i < steps; i++) { sum += bins[c][i]; lost[i * 4 + c] = sum; }
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
         const i = y * n + x, j = ((n - y) % n) * n + ((n - x) % n), o = (y * n * 3 + c * n + x) * 4;
         data[o] = re[i]; data[o + 1] = im[i]; data[o + 2] = re[j]; data[o + 3] = -im[j];
       }
+      if (c < 2) this.grids.push(this.grid(c, n, dk, re, im));
     }
-    this.modes = cands.sort((a, b) => b.a - a.a).slice(0, 90);
+    for (let i = 0; i < steps; i++) { const j = Math.min(steps - 1, i + Math.log2(3.7) * 4), a = Math.floor(j), b = Math.min(steps - 1, a + 1); lost[i * 4 + 3] = lerp(lost[a * 4 + 2], lost[b * 4 + 2], j - a); } // the shortest band again, drawn 3.7 times finer
+    this.lost = new THREE.DataTexture(Uint16Array.from(lost, THREE.DataUtils.toHalfFloat), steps, 1, THREE.RGBAFormat, THREE.HalfFloatType); this.lost.minFilter = this.lost.magFilter = THREE.LinearFilter; this.lost.needsUpdate = true;
     const t = new THREE.DataTexture(data, n * 3, n, THREE.RGBAFormat, THREE.FloatType);
     t.needsUpdate = true;
     return t;
+  }
+
+  /** Picks the waves a coarse grid can carry. */
+  private grid(c: number, n: number, dk: number, re: Float32Array, im: Float32Array): Grid {
+    const [m, top] = COARSE[c], at: number[] = [], k: number[] = [], rows = new Set<number>(), half = Math.min(top, n / 2 - 1);
+    for (let j = -half; j <= half; j++) for (let i = -half; i <= half; i++) {
+      const q = Math.hypot(i, j); if (!q || q > top) continue;
+      const a = ((j + n) % n) * n + ((i + n) % n), b = ((n - j) % n) * n + ((n - i) % n); if (!re[a] && !im[a] && !re[b] && !im[b]) continue;
+      rows.add((j + m) % m); at.push(((j + m) % m) * m + ((i + m) % m)); k.push(i / q, j / q, Math.sqrt(G * q * dk), re[a], im[a], re[b], -im[b]);
+    }
+    const f = () => new Float64Array(m * m);
+    return { n: m, L: LENGTHS[c], m: at.length, at: Int32Array.from(at), k: Float64Array.from(k), y: f(), x: f(), z: f(), o: f(), rows: [...rows] };
   }
 
   private expose() {
@@ -127,26 +162,77 @@ export class Waves {
     this.mSpec.uniforms.t.value = t;
     blit(r, this.mSpec, this.spec);
     let src = this.spec, dst = this.ping;
-    for (const h of [true, false]) for (let s = 2; s <= n; s *= 2) {
-      const u = this.mFft.uniforms;
+    for (const h of [true, false]) for (let s = 2; s <= n;) {
+      const u = this.mFft.uniforms, two = s * 2 <= n; u.two.value = two;
       u.s0.value = src.textures[0]; u.s1.value = src.textures[1]; u.sub.value = s; u.horiz.value = h;
       blit(r, this.mFft, dst);
-      [src, dst] = [dst, src];
+      [src, dst] = [dst, src]; s *= two ? 4 : 2;
     }
     const prev = this.flip;
     this.flip ^= 1;
+    const sea = this.sea.value, g = gains(sea), LA = chop(sea), z = breaks(sea);
     for (let c = 0; c < 3; c++) {
-      const u = this.mOut.uniforms;
+      const u = this.mOut.uniforms, dev = LA * g[c] * Math.sqrt(this.stat[c].s), v = (0.35 * dt) / LENGTHS[c];
+      u.sea.value = g[c]; u.LA.value = LA; u.cut.value = 1 - z * dev; u.wide.value = Math.max(1e-4, dev * 0.8); u.drift.value.set(WIND[0] * v, WIND[1] * v);
       u.s0.value = src.textures[0]; u.s1.value = src.textures[1]; u.c.value = c; u.dt.value = dt; u.prev.value = this.out[c][prev].textures[0];
       blit(r, this.mOut, this.out[c][this.flip]);
     }
     this.expose();
   }
 
-  /** Height of the long swell at a point, in metres. */
-  height(x: number, z: number, t = this.last) {
-    let h = 0;
-    for (const m of this.modes) { const p = m.kx * x + m.kz * z + m.w * t; h += 2 * (m.re * Math.cos(p) - m.im * Math.sin(p)); }
-    return h * this.sea.value;
+  // ---- the same sea again, for the CPU
+
+  private cpuAt = NaN; private cpuSea = NaN;
+  private solve(t: number) {
+    const sea = this.sea.value; if (t === this.cpuAt && Math.abs(sea - this.cpuSea) < 0.02) return; this.cpuAt = t; this.cpuSea = sea;
+    const gain = gains(sea), LA = chop(sea);
+    this.grids.forEach((q, c) => {
+      const { n, at, k, y, x, z, o } = q, s = gain[c], l = LA * s; y.fill(0); x.fill(0); z.fill(0); o.fill(0);
+      for (let i = 0, j = 0; i < q.m; i++, j += 7) {
+        const p = k[j + 2] * t, C = Math.cos(p), S = Math.sin(p), hr = (k[j + 3] + k[j + 5]) * C - (k[j + 4] - k[j + 6]) * S, hi = (k[j + 3] - k[j + 5]) * S + (k[j + 4] + k[j + 6]) * C, a = at[i];
+        // height is the real part and the pull along x the imaginary part of one transform: both are real fields
+        y[a] = hr * s - hr * k[j] * l; x[a] = hi * s - hi * k[j] * l; z[a] = -hi * k[j + 1] * l; o[a] = hr * k[j + 1] * l;
+      }
+      fft2(y, x, n, q.rows); fft2(z, o, n, q.rows);
+    });
   }
+  private D = [0, 0, 0];
+  /** How far the water that rests at a point has been carried: x, up, z. */
+  private carry(px: number, pz: number) {
+    const D = this.D; D[0] = D[1] = D[2] = 0; const d = clamp((-this.ground(px, pz) - 0.6) / 8.4, 0, 1), sh = d * d * (3 - 2 * d);
+    for (let c = 0; c < 2; c++) {
+      const q = this.grids[c], n = q.n, m = n - 1, u = (px / q.L) * n, v = (pz / q.L) * n, iu = Math.floor(u), iv = Math.floor(v), f = u - iu, g = v - iv, k = SHOAL[c] + (1 - SHOAL[c]) * sh;
+      cubic(f, WX); cubic(g, WZ);
+      for (let j = 0; j < 4; j++) for (let i = 0, r = ((iv + j - 1) & m) * n; i < 4; i++) { const a = r + ((iu + i - 1) & m), w = WX[i] * WZ[j] * k; D[0] += q.x[a] * w; D[1] += q.y[a] * w; D[2] += q.z[a] * w; }
+    }
+    return D;
+  }
+  /** Height of the drawn surface over a point of the world, in metres. The crests lean, so it first finds which water has ended up there. */
+  height(x: number, z: number, t = this.cpuAt) {
+    this.solve(Number.isNaN(t) ? this.last : t);
+    let a = x, b = z, D = this.D;
+    for (let i = 0; i < 6; i++) { D = this.carry(a, b); const ex = x - a - D[0], ez = z - b - D[2]; a += ex; b += ez; if (ex * ex + ez * ez < 1e-5) break; }
+    return this.carry(a, b)[1];
+  }
+}
+
+/** What is left of each band's height at the water's edge. The vertex shader reads the same numbers. */
+export const SHOAL = [0.14, 0.42];
+const WX = [0, 0, 0, 0], WZ = [0, 0, 0, 0];
+const cubic = (f: number, w: number[]) => { w[0] = 0.5 * f * (-1 + f * (2 - f)); w[1] = 1 + 0.5 * f * f * (3 * f - 5); w[2] = 0.5 * f * (1 + f * (4 - 3 * f)); w[3] = 0.5 * f * f * (f - 1); };
+
+const TW = new Map<number, { c: Float64Array; s: Float64Array; r: Int32Array }>();
+/** In-place inverse FFT of a square. Only the rows that hold anything are swept the first way. */
+function fft2(re: Float64Array, im: Float64Array, n: number, rows: number[]) {
+  let T = TW.get(n);
+  if (!T) { const b = Math.log2(n), r = new Int32Array(n); for (let i = 0; i < n; i++) { let v = 0; for (let j = 0; j < b; j++) v |= ((i >> j) & 1) << (b - 1 - j); r[i] = v; } T = { c: Float64Array.from({ length: n / 2 }, (_, i) => Math.cos((2 * Math.PI * i) / n)), s: Float64Array.from({ length: n / 2 }, (_, i) => Math.sin((2 * Math.PI * i) / n)), r }; TW.set(n, T); }
+  const { c, s, r } = T;
+  const swap = (a: number, b: number) => { const x = re[a], y = im[a]; re[a] = re[b]; im[a] = im[b]; re[b] = x; im[b] = y; };
+  for (const row of rows) {
+    const o = row * n; for (let i = 0; i < n; i++) if (r[i] > i) swap(o + i, o + r[i]);
+    for (let h = 1; h < n; h *= 2) for (let j = 0, w = 0, q = n / (2 * h); j < h; j++, w += q) { const C = c[w], S = s[w]; for (let a = o + j, e = o + n; a < e; a += 2 * h) { const b = a + h, u = re[b], v = im[b], x = u * C - v * S, y = u * S + v * C; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y; } }
+  }
+  // the other way, whole rows at a time: the memory is read in the order it lies
+  for (let i = 0; i < n; i++) if (r[i] > i) for (let x = 0; x < n; x++) swap(i * n + x, r[i] * n + x);
+  for (let h = 1; h < n; h *= 2) for (let j = 0, w = 0, q = n / (2 * h); j < h; j++, w += q) { const C = c[w], S = s[w]; for (let i = j; i < n; i += 2 * h) for (let a = i * n, b = a + h * n, e = a + n; a < e; a++, b++) { const u = re[b], v = im[b], x = u * C - v * S, y = u * S + v * C; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y; } }
 }

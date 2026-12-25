@@ -7,8 +7,8 @@ import type { Spot } from "../kit";
 
 export type V3 = [number, number, number];
 /** A camera set-up in the island's own metres. */
-export type Shot = { p: V3; l: V3; fov?: number; dof?: number; /** lifts the pin above the look point */ tag?: number };
-export type Isle = { id: IsleId; group: THREE.Group; arrive: Shot; items: Shot[]; moor: { x: number; z: number; heading: number }; update?: (t: number, dt: number, item: number, cam?: THREE.Vector3) => void; /** 1 beside the island, 0 far away. Set by the world. */ near?: number; /** No flashes, for people who asked for less motion. */ still?: boolean };
+export type Shot = { p: V3; l: V3; fov?: number; dof?: number; /** A wall fills the view: other islands needn't be drawn behind it. */ shut?: boolean; /** lifts the pin above the look point */ tag?: number; /** or puts it somewhere else altogether */ pin?: V3 };
+export type Isle = { id: IsleId; group: THREE.Group; arrive: Shot; items: Shot[]; moor: { x: number; z: number; heading: number }; update?: (t: number, dt: number, item: number, cam?: THREE.Vector3) => void; /** 1 beside the island, 0 far away. Set by the world. */ near?: number; /** Nothing of the other islands shows from here, so none is drawn while you visit, not even between two shots. */ alone?: boolean; /** No flashes, for people who asked for less motion. */ still?: boolean };
 
 export class Site {
   group = new THREE.Group();

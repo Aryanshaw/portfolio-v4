@@ -74,13 +74,13 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler()
 export const matrixOf = (s: Spot, out = new THREE.Matrix4()) => out.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(s.rx ?? 0, s.ry ?? 0, s.rz ?? 0, "YXZ")), W.set(s.s ?? 1, (s.s ?? 1) * (s.sy ?? 1), s.s ?? 1));
 
 const tints = new Map<string, THREE.Material>();
-function tinted(m: THREE.Material, c: number) {
-  const k = m.uuid + c; let t = tints.get(k) as THREE.MeshStandardMaterial | undefined;
-  if (!t) { t = weather((m as THREE.MeshStandardMaterial).clone()); t.color.multiply(new THREE.Color(c)); tints.set(k, t); }
+function tinted(m: THREE.Material, c: number, dull = false) {
+  const k = m.uuid + c + dull; let t = tints.get(k) as THREE.MeshStandardMaterial | undefined;
+  if (!t) { t = weather((m as THREE.MeshStandardMaterial).clone()); t.color.multiply(new THREE.Color(c)); if (dull) { t.roughness = 1.5; t.metalness = 0; } tints.set(k, t); }
   return t;
 }
 
-type Cell = { x: number; z: number; r: number; hi: THREE.InstancedMesh[]; lo: THREE.InstancedMesh[]; near: number; cut: number };
+type Cell = { x: number; z: number; r: number; hi: THREE.InstancedMesh[]; lo: THREE.InstancedMesh[]; near: number; cut: number; /** seen in the water */ mir: boolean };
 const cells: Cell[] = [];
 
 /** Swaps leaf-by-leaf plants for light ones with distance. Mirrors in the water always use the light ones. */
@@ -88,18 +88,19 @@ export function updateLod(cam: THREE.Vector3) {
   for (const c of cells) {
     const d = Math.hypot(c.x - cam.x, c.z - cam.z, cam.y * 0.7) - c.r, near = d < c.near;
     for (const m of c.hi) m.visible = near && d < c.cut;
-    for (const m of c.lo) { m.visible = d < c.cut; if (near) m.layers.set(1); else { m.layers.set(0); m.layers.enable(1); } }
+    for (const m of c.lo) { m.visible = d < c.cut && (c.mir || !near); if (near) m.layers.set(1); else { m.layers.set(0); if (c.mir) m.layers.enable(1); } }
   }
 }
 
-type Opts = { split?: boolean; sway?: number; shadow?: boolean; pick?: (number | string)[]; reflect?: boolean; lod?: string; tint?: number; /** Dress the copies in another stone. */ skin?: THREE.Material; near?: number; cut?: number; /** Where the camera usually stands. Nearest are drawn first, so what they hide is never shaded. */ from?: [number, number] };
+type Opts = { split?: boolean; sway?: number; /** "leaves": the trunks of a wood throw none, since the crowns above them already do. */ shadow?: boolean | "leaves"; /** A tint, with the shine of new varnish taken off. */ dull?: number; pick?: (number | string)[]; reflect?: boolean; lod?: string; tint?: number; /** Dress the copies in another stone. */ skin?: THREE.Material; near?: number; cut?: number; /** Where the camera usually stands. Nearest are drawn first, so what they hide is never shaded. */ from?: [number, number] };
 /** Draws many copies in a handful of calls, in cells the camera can skip. Spots are dealt round the variants. */
 export async function plant(into: THREE.Object3D, name: string, spots: Spot[], o: Opts = {}) {
   const sort = async (n: string) => { const v = await kit(n, o.split, o.sway); return o.pick ? o.pick.map((i) => (typeof i === "number" ? v[i] : v.find((x) => (x as Part[] & { id?: string }).id?.endsWith(i))!)).filter(Boolean) : v; };
   const [vs, far] = await Promise.all([sort(name), o.lod ? sort(o.lod) : null]);
   if (o.from) { const [x, z] = o.from; spots.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)); }
   const SZ = o.lod ? 60 : o.from ? 120 : o.cut ? THREE.MathUtils.clamp(o.cut * 0.6, 28, 110) : 1e5, by = new Map<string, [Spot, number][]>();
-  spots.forEach((s, i) => { const k = Math.floor(s.x / SZ) + "," + Math.floor(s.z / SZ); by.set(k, [...(by.get(k) ?? []), [s, i % vs.length]]); });
+  const kinds = o.lod ? vs : [...new Set(vs)], slot = vs.map((v) => (o.lod ? vs.indexOf(v) : kinds.indexOf(v))); // a plant picked twice is still one draw
+  spots.forEach((s, i) => { const k = Math.floor(s.x / SZ) + "," + Math.floor(s.z / SZ); by.set(k, [...(by.get(k) ?? []), [s, slot[i % vs.length]]]); });
   const all: THREE.InstancedMesh[] = [];
   const make = (set: Part[][], list: [Spot, number][], reflect: boolean) => set.flatMap((v, i) => {
     const mine = list.filter(([, k]) => k === i).map(([s]) => s);
@@ -110,19 +111,19 @@ export async function plant(into: THREE.Object3D, name: string, spots: Spot[], o
         geo = new THREE.BufferGeometry(); geo.index = p.geo.index; Object.assign(geo.attributes, p.geo.attributes);
         geo.setAttribute("aRoot", new THREE.InstancedBufferAttribute(new Float32Array(mine.flatMap((s) => [s.x, s.y, s.z])), 3));
       }
-      const im = new THREE.InstancedMesh(geo, o.skin ?? (o.tint === undefined ? p.mat : tinted(p.mat, o.tint)), mine.length);
+      const im = new THREE.InstancedMesh(geo, o.skin ?? (o.dull !== undefined ? tinted(p.mat, o.dull, true) : o.tint === undefined ? p.mat : tinted(p.mat, o.tint)), mine.length);
       mine.forEach((s, j) => im.setMatrixAt(j, matrixOf(s, M).multiply(p.m)));
-      im.castShadow = o.shadow !== false; im.receiveShadow = true;
+      im.castShadow = o.shadow === "leaves" ? !/bark|trunk/.test(p.mat.name) : o.shadow !== false; im.receiveShadow = true;
       if (reflect) im.layers.enable(1);
-      into.add(im); all.push(im);
+      im.computeBoundingSphere(); into.add(im); all.push(im); // now, while every copy is counted: warm() draws one of them alone, and would measure that
       return im;
     }) : [];
   });
   for (const list of by.values()) {
-    const hi = make(vs, list, !o.lod && o.reflect !== false), lo = far ? make(far, list, true) : [];
+    const hi = make(kinds, list, !o.lod && o.reflect !== false), lo = far ? make(far, list, o.reflect !== false) : [];
     if (o.lod || o.cut) {
       const x = list.reduce((a, [s]) => a + s.x, 0) / list.length, z = list.reduce((a, [s]) => a + s.z, 0) / list.length;
-      cells.push({ x: x + into.position.x, z: z + into.position.z, r: Math.max(...list.map(([s]) => Math.hypot(s.x - x, s.z - z))), hi, lo, near: o.lod ? o.near ?? 16 : 1e9, cut: o.cut ?? 1e9 });
+      cells.push({ x: x + into.position.x, z: z + into.position.z, r: Math.max(...list.map(([s]) => Math.hypot(s.x - x, s.z - z))), hi, lo, near: o.lod ? o.near ?? 16 : 1e9, cut: o.cut ?? 1e9, mir: o.reflect !== false });
     }
   }
   return all;

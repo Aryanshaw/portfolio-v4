@@ -8,7 +8,7 @@ export default function Letter({ onClose, onHarbour }: { onClose: () => void; on
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
   return (
-    <div className="letter" role="dialog" aria-modal="true" aria-labelledby="letter-to" tabIndex={-1} ref={box}>
+    <div className="letter" role="dialog" aria-labelledby="letter-to" tabIndex={-1} ref={box}>
       <article className="sheet">
         <p className="sos" aria-hidden="true">S.O.S.</p>
         <h2 id="letter-to">{LETTER.to}</h2>
