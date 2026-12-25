@@ -1,0 +1,124 @@
+import * as THREE from "three";
+import { U, SKY, NOISE, blit, pass, lerp } from "./shared";
+import { MOODS, type Mood, type MoodName } from "./moods";
+
+/** Where the sun sits in each photograph, as a fraction of its width. */
+const SUN_U = { gold: 0.6118, day: 0.595, storm: 0.2524, night: 0.6006, dusk: 0.6047 };
+
+const rad = Math.PI / 180;
+/** Longitude in the panorama's own measure for a compass bearing. */
+const azU = (az: number) => { const a = az * rad; return Math.atan2(-Math.cos(a), Math.sin(a)) / (2 * Math.PI) + 0.5; };
+
+export class Sky {
+  dome: THREE.Mesh;
+  sun = new THREE.DirectionalLight(0xffffff, 1);
+  now: Mood = structuredClone(MOODS.gold);
+  private tex = new Map<string, Promise<THREE.Texture>>();
+  private ready = new Map<string, THREE.Texture>();
+  private a: MoodName = "gold";
+  private b: MoodName = "gold";
+  private mix = 1;
+  private eq = new THREE.WebGLRenderTarget(512, 256, { type: THREE.HalfFloatType, depthBuffer: false });
+  private mEq: THREE.RawShaderMaterial;
+  private pm: THREE.PMREMGenerator;
+  private envs = new Map<MoodName, THREE.WebGLRenderTarget>();
+  private env?: THREE.WebGLRenderTarget;
+  private envAt = "";
+  private mEnv = pass(`out vec4 o; uniform samplerCube x, y; uniform float k, lod; uniform int f; void main(){ vec2 q=vUv*2.-1.;
+    vec3 d=f==0?vec3(1.,-q.y,-q.x):f==1?vec3(-1.,-q.y,q.x):f==2?vec3(q.x,1.,q.y):f==3?vec3(q.x,-1.,-q.y):f==4?vec3(q.x,-q.y,1.):vec3(-q.x,-q.y,-1.); o=mix(textureLod(x,d,lod),textureLod(y,d,lod),k); }`, { x: { value: null }, y: { value: null }, k: { value: 0 }, lod: { value: 0 }, f: { value: 0 } });
+  private X = new THREE.Vector3(); private Y = new THREE.Vector3();
+
+  constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene) {
+    this.pm = new THREE.PMREMGenerator(r);
+    this.eq.texture.mapping = THREE.EquirectangularReflectionMapping;
+    this.mEq = pass(`out vec4 o; uniform vec3 sea; ${SKY}
+      void main(){ float a=(vUv.x-.5)*6.2831853,b=(vUv.y-.5)*3.14159265; vec3 d=vec3(cos(a)*cos(b),sin(b),sin(a)*cos(b));
+      vec3 up=sky(vec3(d.x,abs(d.y),d.z),3.); o=vec4(d.y>=0.?min(up,vec3(9.)):mix(up*.12,sea*2.,.5),1.); }`, { ...U, sea: { value: new THREE.Color(0.01, 0.05, 0.06) } });
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3, uniforms: U, side: THREE.BackSide, depthWrite: false,
+      vertexShader: "precision highp float; in vec3 position; uniform mat4 projectionMatrix,viewMatrix; out vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }",
+      fragmentShader: `precision highp float; in vec3 d; out vec4 o; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}${`uniform vec4 uFog; uniform float uTime,uCover;`}
+        void main(){ vec3 v=normalize(d); vec3 c=sky(vec3(v.x,max(v.y,0.),v.z),0.);
+          if(uCover>0.&&v.y>0.){ vec2 q=v.xz/(v.y+.09); float n=fbm(q*.8+uTime*.008)+.35*fbm(q*2.6-uTime*.014); float k=smoothstep(.38,.78,n)*smoothstep(.0,.12,v.y); // low scud, drawn over the photograph
+            vec3 g=sky(normalize(vec3(v.x,.22,v.z)),6.); c=mix(c,min(c,g*1.6),uCover); /* no stars through cloud */ c=mix(c,g*mix(1.05,.42,smoothstep(.5,.95,n)),uCover*(.55+.45*k)); }
+          c*=1.+(h12(gl_FragCoord.xy)-.5)*.03; // hides 8-bit steps
+          vec3 air=sky(normalize(vec3(v.x,max(v.y,0.)+.035,v.z)),5.5)*uFog.w;
+          c=mix(c,air,clamp(exp(-max(v.y,0.)*uFog.z*.9)*min(1.,uFog.y*260.+uFog.x*160.),0.,1.));
+          o=vec4(c,1.); }`,
+    }));
+    this.dome.frustumCulled = false;
+    this.dome.renderOrder = 1;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.06;
+    this.sun.layers.enable(1);
+    this.sun.target.layers.enable(1);
+    scene.add(this.dome, this.sun, this.sun.target);
+  }
+
+  load(name: MoodName) {
+    const k = MOODS[name].sky;
+    if (!this.tex.has(k)) this.tex.set(k, new THREE.TextureLoader().loadAsync(`/sky/${k}.webp`).then((t) => {
+      t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+      this.r.initTexture(t); this.ready.set(k, t); return t;
+    }));
+    return this.tex.get(k)!;
+  }
+
+  /** Blend between two stretches of sea. Falls back to the first until the second sky has arrived. */
+  set(a: MoodName, b: MoodName, mix: number) {
+    void this.load(a); void this.load(b);
+    const ta = this.ready.get(MOODS[a].sky), tb = this.ready.get(MOODS[b].sky);
+    if (!ta && !tb) return;
+    if (!tb) mix = 0; else if (!ta) mix = 1;
+    this.a = a; this.b = b; this.mix = mix;
+    const A = MOODS[a] as Mood, B = MOODS[b] as Mood, n = this.now;
+    const mixv = (x: number[], y: number[], o: number[]) => x.forEach((v, i) => (o[i] = lerp(v, y[i], mix)));
+    for (const k of ["sun", "tint", "fog", "deep", "scat", "shal", "lift", "gain"] as const) mixv(A[k], B[k], n[k]);
+    for (const k of ["power", "sea", "glow", "exposure", "sat", "bloom", "rays", "el", "cover", "clear"] as const) n[k] = lerp(A[k], B[k], mix);
+    n.az = A.az + ((((B.az - A.az) % 360) + 540) % 360 - 180) * mix;
+    U.uSkyA.value = ta ?? tb!; U.uSkyB.value = tb ?? ta!; U.uSkyMix.value = mix;
+    U.uSkyRot.value.set(SUN_U[A.sky] - azU(n.az), SUN_U[B.sky] - azU(n.az));
+    U.uSkyTintA.value.fromArray(A.tint); U.uSkyTintB.value.fromArray(B.tint);
+    U.uFog.value.fromArray(n.fog); U.uCover.value = n.cover;
+    const e = n.el * rad, z = n.az * rad;
+    U.uSunDir.value.set(Math.sin(z) * Math.cos(e), Math.sin(e), -Math.cos(z) * Math.cos(e));
+    U.uSunCol.value.fromArray(n.sun).multiplyScalar(n.power);
+  }
+
+  /** What a mood's sky does to a surface. Worked out once each, then only ever blended. */
+  private light(n: MoodName) {
+    let e = this.envs.get(n);
+    if (!e && this.ready.has(MOODS[n].sky)) {
+      const { a, b, mix } = this; this.set(n, n, 1);
+      this.mEq.uniforms.sea.value.fromArray(this.now.scat); blit(this.r, this.mEq, this.eq);
+      this.envs.set(n, (e = this.pm.fromEquirectangular(this.eq.texture))); this.set(a, b, mix);
+    }
+    return e;
+  }
+
+  update(focus: THREE.Vector3, radius: number) {
+    const s = this.sun, d = U.uSunDir.value, c = s.shadow.camera;
+    s.color.fromArray(this.now.sun); s.intensity = this.now.power * 0.62;
+    // move in whole shadow texels, measured the way the sun sees them, so edges don't crawl
+    const px = (radius * 2) / 2048;
+    const X = this.X.set(d.z, 0, -d.x).normalize(), Y = this.Y.crossVectors(d, X), x = focus.dot(X), y = focus.dot(Y);
+    s.target.position.copy(focus).addScaledVector(X, Math.round(x / px) * px - x).addScaledVector(Y, Math.round(y / px) * px - y);
+    s.position.copy(s.target.position).addScaledVector(d, 400);
+    s.shadow.radius = THREE.MathUtils.clamp(0.13 / px, 1.5, 3.2);
+    s.target.updateMatrixWorld();
+    if (c.right !== radius) { c.left = c.bottom = -radius; c.right = c.top = radius; c.near = 50; c.far = 900; c.updateProjectionMatrix(); }
+    const A = this.light(this.a), B = this.light(this.b); if (!A || !B) return;
+    const key = this.a + this.b + this.mix.toFixed(2); if (key === this.envAt) return;
+    this.envAt = key;
+    if (this.a === this.b || this.mix > 0.999) this.scene.environment = B.texture;
+    else if (this.mix < 0.001) this.scene.environment = A.texture;
+    else {
+      const E = (this.env ??= this.pm.fromEquirectangular(this.eq.texture)), u = this.mEnv.uniforms, n = E.width;
+      u.x.value = A.texture; u.y.value = B.texture; u.k.value = this.mix;
+      for (let lod = 0; lod < E.texture.mipmaps!.length; lod++) for (let f = 0; f < 6; f++) { u.lod.value = lod; u.f.value = f; E.viewport.set(0, 0, n >> lod, n >> lod); blit(this.r, this.mEnv, E, f, lod); }
+      this.scene.environment = this.env.texture;
+    }
+  }
+}

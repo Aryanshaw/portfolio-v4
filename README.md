@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# portfolio-v4, the pirate sea
 
-## Getting Started
-
-First, run the development server:
+Eight islands, one ship, one letter in a bottle. Next.js for the page, plain three.js for the world.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Path | What it is |
+|---|---|
+| `src/content.ts` | Every word and link on the site, the letter included. Edit this first. |
+| `src/films.ts` | What is playing at the Picture House. |
+| `src/world/moods.ts` | Weather, light and colour grade for each stretch of sea. |
+| `src/world/wild.ts` | The squall, the waterspouts, and the things you aren't told about. |
+| `src/world/isles/` | One file an island: what stands where, and the camera set-ups. |
+| `src/world/waves.ts`, `ocean.ts` | The FFT sea, its surface, wake and reflections. |
+| `src/world/world.ts` | Sailing, camera direction, loading, and the resolution controller. |
+| `src/world/shared.ts` | What every surface shares: noise, air, rim light, caustics, relief, soft shadow edges. |
+| `src/world/post.ts` | The lens: contact shade, lit fog, bloom, focus, ACES film curve. |
+| `src/app/plain` | The same content as ordinary HTML. |
+| `tools/` | How the files in `public/` were made (Blender scripts, terrain, compression). |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The page is always drawn at the screen's own resolution. The world behind it is drawn as large as the machine can hold at 60 frames a second, then rebuilt to full size with edge-aware upscaling (after AMD FSR 1, MIT). `?q=low` and `?q=high` force a tier. Phones get low by default.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Credits
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Scanned models, skies and ground textures: [Poly Haven](https://polyhaven.com), CC0. Trees, palms, terrain, lighthouse, flags, books and sound are made here. Drawings are by Aryan Shaw.
