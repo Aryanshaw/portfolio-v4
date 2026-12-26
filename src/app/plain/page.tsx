@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { LETTER, LINKS, STOPS } from "@/content";
+import { LICENCE, MUSIC, NOISES, type Credit } from "@/music";
 
 export const metadata: Metadata = { title: "Aryan Shaw, the plain version", description: "Projects, work, writing, drawings and contact details for Aryan Shaw, a full-stack and AI engineer in Bengaluru." };
+
+const Heard = ({ of }: { of: Credit[] }) => <ul>{of.map(([where, title, by, licence, page]) => <li key={title}><a href={page}>{title}</a>, {by} ({LICENCE[licence] ? <a href={LICENCE[licence]}>{licence}</a> : licence})<small>{where}</small></li>)}</ul>;
 
 export default function Plain() {
   return (
@@ -23,6 +26,7 @@ export default function Plain() {
             </li>)}</ul>}
         </section>
       ))}
+      <section><h2>Music</h2><p>Heard on the sea when the sound is on. Cut to length and levelled for this site.</p><Heard of={MUSIC} /><h3 className="mt-8">Recorded noises</h3><Heard of={NOISES} /></section>
     </main>
   );
 }
