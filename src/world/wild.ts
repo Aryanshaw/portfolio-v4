@@ -17,12 +17,18 @@ type V = THREE.Vector3; const V3 = THREE.Vector3;
 const mat = (c: number, r: number, o: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o }); m.userData.rim = 0.4; return weather(m); };
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, into: THREE.Object3D, p?: [number, number, number], r?: [number, number, number]) => { const o = new THREE.Mesh(g, m); if (p) o.position.set(...p); if (r) o.rotation.set(...r); o.castShadow = o.receiveShadow = true; o.layers.enable(1); o.frustumCulled = false; into.add(o); return o; };
 
+/**
+ * Where the story of the storm stands. She sails in and it gathers; arms come up round her; black sails close in from astern; something as tall as a hill stands up in the lightning;
+ * she runs; and she breaks out of the wall of it into quiet light. The sea, the camera and the score all take their cue from this.
+ */
+export type Act = "none" | "gathering" | "kraken" | "raiders" | "giant" | "escape" | "clear";
 /** Everything out here that isn't an island. */
 export class Wild {
   root = new THREE.Group();
   seen = new Set<Sight>(); onSight?: (s: Sight) => void;
   /** Places where something beats the water white, for the sea to draw: x, z, radius, strength. */
   stir = Array.from({ length: 8 }, () => new THREE.Vector4()); private stirs = 0;
+  act: Act = "none"; /** How near the worst of it is, 0 to 1. */ danger = 0;
   /** Whatever deserves a turn of the head. */
   look: V | null = null; thunder?: () => void;
   private stare = new Map<Sight, number>(); private low = typeof location !== "undefined" && (/q=low/.test(location.search) || matchMedia("(pointer: coarse)").matches);

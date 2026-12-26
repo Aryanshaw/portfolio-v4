@@ -72,6 +72,8 @@ export class Ship {
   heading = 0; // radians, 0 = -z
   speed = 0;
   throttle = 0;
+  /** Running for her life: how far past her best speed she is, 0 to 1. */
+  rush = 0;
   rudder = 0;
   /** Less motion, for people who asked. */
   still = false;
