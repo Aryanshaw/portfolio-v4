@@ -12,19 +12,19 @@ const FROM = {
 };
 /** name: the original's file name, its address, what to cut from it [from, to], which of the cuts is to be as loud as the rest, kilobits a second */
 const MUSIC = {
-  sun: ["scott-buckley-the-distant-sun-monomyth-1", [[22, 123]], [80, 104], 96, -19],
-  stars: ["scott-buckley-where-stars-fall", [[0.6, 93], [160.6, 268]], [175, 255], 112, -16],
+  sun: ["scott-buckley-the-distant-sun-monomyth-1", [[22, 105.4]], [80, 104], 96, -19],
+  stars: ["scott-buckley-where-stars-fall", [[0.6, 83.6], [160.6, 268]], [175, 255], 112, -16],
   home: ["scott-buckley-echoes-of-home", [[14.6, 148.4]], [100, 147], 96, -17],
-  dark: ["scott-buckley-the-long-dark-ambient-neoclassical-piano", [[66.6, 135.4]], [66.6, 135], 96, -18],
-  reed: ["duduk-improvisation2", [[5.4, 63.6]], [5.4, 62], 96, -18],
+  dark: ["scott-buckley-the-long-dark-ambient-neoclassical-piano", [[66.6, 124]], [66.6, 123], 96, -18],
+  reed: ["duduk-improvisation2", [[5.4, 60.6]], [5.4, 60], 96, -18],
   forge: ["scott-buckley-song-of-the-forge", [[12.2, 71.4]], [40, 69], 112, -17],
-  return: ["scott-buckley-the-restoration-monomyth-12", [[34.2, 120.4]], [85, 118], 96, -18],
-  dread: ["scott-buckley-the-encounter-monomyth-7", [[145.7, 304]], [223.5, 252], 112, -16],
-  giant: ["scott-buckley-goliath", [[46.6, 113], [286.6, 361]], [320, 358], 112, -16],
+  return: ["scott-buckley-the-restoration-monomyth-12", [[34.2, 110.8]], [85, 110], 96, -18],
+  dread: ["scott-buckley-the-encounter-monomyth-7", [[145.7, 300.2]], [223.5, 252], 112, -16],
+  giant: ["scott-buckley-goliath", [[46.6, 100.2], [286.6, 357.3]], [320, 357], 112, -16],
 };
 /** name: file, from, to, peak in dB, and anything done to it on the way */
 const NOISES = {
-  crack: ["16707donder-04-5", 17.95, 22.6, -1.5, ""], roll: ["thunder-long-tail", 1, 13.5, -1.5, ""], gun: ["explosion-4", 0, 2.9, -1.5, ""], slam: ["guns-explosions-album-heavy-object-impact-10", 0, 2, -2, "lowpass=f=5000"], wood: ["wood-impact-2", 0, 0.8, -2, ""], drum: ["massive-timpani-1", 0, 1.5, -1.5, ""],
+  crack: ["16707donder-04-5", 17.95, 22.6, -3, ""], roll: ["thunder-long-tail", 1, 13.5, -1.5, ""], gun: ["explosion-4", 0, 2.9, -3, ""], slam: ["guns-explosions-album-heavy-object-impact-10", 0, 2, -2, "lowpass=f=5000"], wood: ["wood-impact-2", 0, 0.8, -2, ""], drum: ["massive-timpani-1", 0, 1.5, -1.5, ""],
   wave: ["water-on-rocks", 14.6, 19, -1.5, "highpass=f=40"],
   roar: ["elephant-voice-trumpeting", 0, 1.35, -1.5, "lowpass=f=9000"], call: ["alligatorbellow1", 13.8, 18.2, -1.5, "highpass=f=30,afftdn=nr=12"],
 };
