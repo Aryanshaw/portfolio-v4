@@ -1,15 +1,83 @@
-# portfolio-v4, the pirate sea
+# The pirate sea
 
-Eight islands, one ship, one letter in a bottle. Next.js for the page, plain three.js for the world.
+**The portfolio of [Aryan Shaw](https://www.linkedin.com/in/aryan-shaw-66784418b/), an AI engineer who designs what he builds.**
+
+![A three-masted pirate ship at sunset, with the name Aryan Shaw beside it](docs/hero.webp)
+
+## About
+
+I didn't want a page with cards on it. So this is a sea.
+
+There is one ship and eight islands, and each island is a section with its own weather, light and time of day. You can click through it like any other site, or take the wheel and sail it yourself. Some things out there aren't mentioned anywhere.
+
+- **In a hurry?** Every section is one click away, and there is a [plain version](src/app/plain) with the same words as ordinary HTML.
+- **On a phone?** It works, and it is better held sideways.
+- **Headphones?** Yes. The score changes with where you are and what is chasing you.
+
+## The islands
+
+| | |
+|---|---|
+| ![](docs/lagoon.webp)<br>**Treasure Lagoon.** Projects, one to a chest. | ![](docs/fort.webp)<br>**The Sea Wall.** Work, as the flags I have served under. |
+| ![](docs/pages.webp)<br>**The Reading Isle.** Writing. | ![](docs/graves.webp)<br>**The Ship Graveyard.** My drawings, hung as sails. |
+| ![](docs/films.webp)<br>**The Picture House.** Films I love, projected on a beach. | ![](docs/forge.webp)<br>**The Forge.** Skills. Look up. |
+| ![](docs/yard.webp)<br>**The Boatyard.** Design: pieces of my own sites, painted on boards. | ![](docs/harbour.webp)<br>**Lantern Harbour.** Contact. |
+
+## And the rest of the sea
+
+| | |
+|---|---|
+| ![](docs/kraken.webp)<br>Sail into the bad weather and see who lives there. | ![](docs/blast.webp)<br>It gets worse. You have cannons. |
+| ![](docs/mermaid.webp)<br>Go slowly near the harbour at night. | ![](docs/letter.webp)<br>There is something in the water. |
+
+## Tech stack
+
+| Part | Built with |
+|---|---|
+| **Site** | Next.js 16 (App Router, Turbopack), React 19 with the React Compiler, TypeScript, Tailwind CSS 4 |
+| **World** | three.js on WebGL 2 and hand-written GLSL. No game engine, no React wrapper, no physics library |
+| **Sound** | Web Audio: a mixer, sea and wind made in code, and a score that moves between cues |
+| **3D models** | Blender, driven by Python scripts in `tools/`, plus scanned models from Poly Haven |
+| **Asset pipeline** | glTF-Transform, meshoptimizer, sharp and ffmpeg |
+| **Testing** | Playwright, to photograph the world, sail it and time it |
+
+### Some of what is written by hand
+
+- **The sea** is an FFT ocean. The ship rides a copy of the same waves, so she sits in the water and not on top of it.
+- **The storm** is a volumetric cyclone, painted a slice at a time so that it stays affordable.
+- **The blast** pushes real rings of waves across the water, and they reach the ship when they should.
+- **The lens** does temporal anti-aliasing, depth of field, bloom, lit fog, contact shadows and a film curve.
+- **The resolution controller** watches the frame time and draws as large as each machine can hold.
+
+## Process
+
+1. **Look before planning.** No long spec. This can only be judged by eye, so every idea went into the browser, got looked at, and was kept or thrown away.
+2. **Grey boxes first.** The camera, the islands and the words came before anything was allowed to look nice.
+3. **One place at a time.** Each island was built and then rebuilt with its own light, its own materials and its own reference pictures.
+4. **Hunt for the fakest thing.** Photograph every view, name what looks most fake, fix that one, photograph it again. Water, trees, rocks and the captain all went through this more than once.
+5. **Make it, or credit it.** Creatures, trees, terrain and flags are made by scripts in this repository. Everything else is listed below with its maker and licence.
+6. **Then make it run.** Pictures are compressed on the graphics chip, lights are pooled, distant things get simpler, and nothing is drawn that can't be seen.
+7. **Test it like a visitor.** Scripts click, scroll, swipe and sail through it on desktop and phone sizes before a change is kept.
+
+I directed it and decided what stayed. The code was written with [Claude Code](https://claude.com/claude-code), which is why it is named in the commits.
+
+## Run it
+
+Needs Node 20.9 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
+Then open [localhost:3000](http://localhost:3000). For full speed, use `npm run build` and `npm start`.
+
+## Where things are
+
 | Path | What it is |
 |---|---|
 | `src/content.ts` | Every word and link on the site, the letter included. Edit this first. |
+| `src/components/Gate.tsx` | The starting screen, and the question about sound. |
 | `src/films.ts` | What is playing at the Picture House. |
 | `src/world/moods.ts` | Weather, light and colour grade for each stretch of sea. |
 | `src/world/wild.ts` | The things you aren't told about: when they come, and what counts as having seen them. |
@@ -31,11 +99,13 @@ npm run dev
 | `src/app/plain` | The same content as ordinary HTML. |
 | `tools/` | How the files in `public/` were made (Blender scripts, terrain, compression). |
 
+### How it stays sharp
+
 The page is always drawn at the screen's own resolution. The world behind it is drawn as large as the machine can hold at 60 frames a second, never under 2K on a capable one, and filled in to full size over a few frames, each point followed to where it was before: the ship with the ship, the water with the waves (`post.ts`). Pictures are packed into BC7 or ASTC on the graphics chip as they load (`squeeze.ts`), a quarter of their unpacked size. `?q=low` and `?q=high` force a tier. Phones get low by default.
 
 ## Credits
 
-Scanned models, skies and ground textures: [Poly Haven](https://polyhaven.com), CC0. The bodies of the captain and the mermaids: [Human Base Meshes](https://www.blender.org/download/demo-files/) by Blender Studio, CC0. The drake, the serpent, the giant, the kraken, the raft, the dolphins, the mermaids' tails, scales and hair, trees, palms, terrain, lighthouse, flags, books, and the sound of sea, wind and rain are made here. Drawings are by Aryan Shaw.
+Scanned models, skies and ground textures: [Poly Haven](https://polyhaven.com), CC0. The bodies of the captain and the mermaids: [Human Base Meshes](https://www.blender.org/download/demo-files/) by Blender Studio, CC0. The drake, the serpent, the giant, the kraken, the raft, the dolphins, the mermaids' tails, scales and hair, trees, palms, terrain, lighthouse, flags, books, and the sound of sea, wind and rain are made here. Drawings and photographs are by or of Aryan Shaw, and the boards in the boatyard are pieces of his own sites.
 
 Film posters at the Picture House are alternative posters by independent designers, found through Taste Engine: *The Lighthouse* (signed Gustavo Kaikau), [*The Witch*](https://www.reddit.com/r/MoviePosterPorn/comments/m5ygot/the_witch_2015_945_x_1350/), [*Blade Runner 2049*](https://x.com/PosterEscape/status/1684304080125009920) and, with no designer on record, *The Batman*, *Nosferatu*, *Dune: Part Two* and *The Truman Show*. *Cast Away* is the studio's own poster. They belong to their makers and the studios, and so do the company logos on the Sea Wall.
 
