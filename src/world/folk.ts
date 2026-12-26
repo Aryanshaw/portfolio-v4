@@ -31,7 +31,7 @@ class Spume {
 }
 
 /** In the harbour, in its own metres: the round the dolphins make, and where a woman comes up, on either side of the pier; the second place is for a tall screen. */
-const BAY = { right: { x: 9.5, z: 69.5, rx: 11, rz: 7, turn: 0.25, at: [9.5, 78.6], tall: [2.9, 67.5] }, left: { x: -36, z: 67, rx: 12, rz: 7, turn: -0.3, at: [-19.5, 73.2], tall: [-19.5, 73.2] } };
+const BAY = { right: { x: 9.5, z: 69.5, rx: 11, rz: 7, turn: 0.25, at: [9.5, 78.6], tall: [3.7, 70.2] }, left: { x: -36, z: 67, rx: 12, rz: 7, turn: -0.3, at: [-19.5, 73.2], tall: [-19.5, 73.2] } };
 
 /** Company on a quiet night. They come only to the water off the harbour, only by moonlight, and only when nothing is hunting her. */
 export class Folk {
@@ -55,7 +55,7 @@ export class Folk {
 
   /** `quiet` when there is no storm and nothing else has come up; `home` is the harbour. */
   update(t: number, dt: number, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, sailing: boolean, moored: boolean, calm: boolean, quiet: boolean, home: { x: number; z: number }, foam: Water["foam"]) {
-    const p = ship.root.position, d = Math.hypot(p.x - home.x, p.z - home.z), tall = cam.aspect < 1; this.on = sailing && quiet && d < (this.on ? 440 : 400) && NIGHT.uLive.value > (this.on ? 0.5 : 0.62);
+    const p = ship.root.position, d = Math.hypot(p.x - home.x, p.z - home.z), tall = cam.aspect < 1; this.on = sailing && quiet && d < (this.on ? 440 : 400) && NIGHT.uLive.value > (this.on ? 0.62 : 0.74);
     const place = sailing ? "sea" : !moored ? "" : cam.getWorldDirection(this.eye).x > 0.12 ? "right" : "left"; if (place !== this.where) { // nobody vanishes: whoever is about goes under first, and only a cut to another shot takes them at once
       const was = this.where; this.where = place; if (was === "" || !this.g.visible) { this.pod.end(); this.maids.end(); this.wait = 0; } else if (was === "sea" && place) { this.pod.end(); this.maids.end(); this.wait = 0; } else { this.last = was; this.wait = t + 2.6; } }
     if (t < this.wait) { const old = this.last !== "sea"; this.now = t; this.asked = 0; this.stir = foam; if (Math.hypot(p.x - home.x, p.z - home.z) > 700) this.wait = 0; else { this.pod.update(t, dt, false, ship, waves, cam, calm, this.W, old ? this.bay : undefined); this.maids.update(t, dt, false, ship, waves, cam, calm, this.W, old ? this.spot : undefined); } if (t + dt >= this.wait || !this.wait) { this.wait = 0; this.pod.end(); this.maids.end(); } this.spume.update(t); return; }
