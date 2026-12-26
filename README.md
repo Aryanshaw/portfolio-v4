@@ -49,6 +49,10 @@ There is one ship and eight islands, and each island is a section with its own w
 - **The lens** does temporal anti-aliasing, depth of field, bloom, lit fog, contact shadows and a film curve.
 - **The resolution controller** watches the frame time and draws as large as each machine can hold.
 
+### How it stays sharp
+
+The page is always drawn at the screen's own resolution. The world behind it is drawn as large as the machine can hold at 60 frames a second, never under 2K on a capable one, and filled in to full size over a few frames, each point followed to where it was before: the ship with the ship, the water with the waves (`post.ts`). Pictures are packed into BC7 or ASTC on the graphics chip as they load (`squeeze.ts`), a quarter of their unpacked size. `?q=low` and `?q=high` force a tier. Phones get low by default.
+
 ## Process
 
 1. **Look before planning.** No long spec. This can only be judged by eye, so every idea went into the browser, got looked at, and was kept or thrown away.
@@ -71,37 +75,6 @@ npm run dev
 ```
 
 Then open [localhost:3000](http://localhost:3000). For full speed, use `npm run build` and `npm start`.
-
-## Where things are
-
-| Path | What it is |
-|---|---|
-| `src/content.ts` | Every word and link on the site, the letter included. Edit this first. |
-| `src/components/Gate.tsx` | The starting screen, and the question about sound. |
-| `src/films.ts` | What is playing at the Picture House. |
-| `src/world/moods.ts` | Weather, light and colour grade for each stretch of sea. |
-| `src/world/wild.ts` | The things you aren't told about: when they come, and what counts as having seen them. |
-| `src/world/squall.ts`, `serpent.ts`, `spray.ts` | The waterspouts, rain and lightning; how the serpent moves; and the water they throw. |
-| `src/world/hunt.ts` | The story of the storm: its parts, how long each lasts, how bad it is, and which way is out. |
-| `src/world/kraken.ts`, `raiders.ts`, `giant.ts`, `burst.ts` | Who is in it: the arms, the black sails, what stands up; and the water, smoke and fire they throw. |
-| `src/world/thunderhead.ts`, `blast.ts` | The cyclone seen from outside, a real body of cloud painted a slice at a time; and the sea blown open, with the waves that follow (`blown` in `waves.ts`). |
-| `src/world/folk.ts`, `pod.ts`, `mermaid.ts` | Who swims with her by moonlight off the harbour: when they come, the dolphins, the women, and how anything under the surface is drawn. |
-| `src/world/isles/` | One file an island: what stands where, and the camera set-ups. |
-| `src/world/drake.ts` | The drake over the forge: its road through the air, its temper and its fire. |
-| `src/world/crew.ts` | The captain: six poses, breathing, and what he stands or sits on. |
-| `src/world/waves.ts`, `ocean.ts` | The FFT sea, its surface, wake and reflections. |
-| `src/world/world.ts` | Sailing, camera direction, loading, and the resolution controller. |
-| `src/world/shared.ts` | What every surface shares: noise, air, rim light, caustics, relief, soft shadow edges. |
-| `src/world/post.ts` | The lens: contact shade, lit fog, bloom, focus, ACES film curve. |
-| `src/world/score.ts` | The music: the cue sheet, two players, and how one cue gives way to the next. |
-| `src/world/sound.ts` | The sea and wind, the great noises, the mixing desk, and which cue belongs to which moment. |
-| `src/music.ts` | Who made the music and the recorded noises, and under which licence. |
-| `src/app/plain` | The same content as ordinary HTML. |
-| `tools/` | How the files in `public/` were made (Blender scripts, terrain, compression). |
-
-### How it stays sharp
-
-The page is always drawn at the screen's own resolution. The world behind it is drawn as large as the machine can hold at 60 frames a second, never under 2K on a capable one, and filled in to full size over a few frames, each point followed to where it was before: the ship with the ship, the water with the waves (`post.ts`). Pictures are packed into BC7 or ASTC on the graphics chip as they load (`squeeze.ts`), a quarter of their unpacked size. `?q=low` and `?q=high` force a tier. Phones get low by default.
 
 ## Credits
 
