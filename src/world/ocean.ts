@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { U, NOISE, RAW_NOISE, SKY, FOG, blit, clamp, damp, pass } from "./shared";
 import { Waves, LENGTHS, SHOAL, WIND, gains } from "./waves";
 import { ISLES } from "./layout";
-import { bowSpray, spindrift } from "./fx";
+import { bowSpray } from "./fx";
+import { spindrift } from "./spray";
 
 const LANDS = ISLES.length;
 
@@ -153,7 +154,7 @@ export class Ocean {
           refl=mix(body0*1.6+refl*.22,refl,open); // a face turned into the next wave mirrors water
 
           // the sun, off every facet in the pixel that happens to face it
-          vec3 H=normalize(L+V); vec2 hs=-H.xz/max(H.y,.05), d=hs-S; float dv=dot(d,vh), ds=dot(d,vs), pdf=exp(-.5*min(60.,dv*dv/(sv*sv)+ds*ds/(ss*ss)))/(6.2832*sv*ss);
+          vec3 H=normalize(L+V); vec2 hs=-H.xz/max(H.y,.05), d=hs-S; float dv=dot(d,vh), ds=dot(d,vs), qv=sv*sv+.055*uCover, qs=ss*ss+.055*uCover /* a bright patch of cloud is as wide as it is, so it leaves a sheen, not sparks */, pdf=exp(-.5*min(60.,dv*dv/qv+ds*ds/qs))/(6.2832*sqrt(qv*qs));
           float FH=.02+.98*pow(1.-max(dot(H,V),0.),5.), hy=H.y*H.y; vec3 spec=uSunCol*FH*min(pdf/(4.*max(.14,NV)*hy*hy),420.)*.21*smoothstep(-.02,.04,L.y)*open*mix(1.,.3,uCover); // behind a lid of cloud there is a bright patch, not a sun
 
           float NL=max(dot(N,L),0.), crest=clamp(vH/uHs+.42,0.,1.5), back=pow(max(dot(L,-V),0.),3.);
@@ -171,9 +172,13 @@ export class Ocean {
             vec2 fw=vec2(dot(vX,uWind),dot(vX,vec2(-uWind.y,uWind.x))), pfw=vec2(dot(X1,uWind),dot(X1,vec2(-uWind.y,uWind.x))), qfw=vec2(dot(X2,uWind),dot(X2,vec2(-uWind.y,uWind.x)));
             vec3 ft=textureGrad(uFoam,fw*vec2(.022,.05)+N.xz*.01,pfw*vec2(.022,.05),qfw*vec2(.022,.05)).rgb, fm=textureGrad(uFoam,rot*vX*.11+N.xz*.02,rot*X1*.11,rot*X2*.11).rgb, ff=textureGrad(uFoam,rot*vX.yx*.37+uTime*.003,rot*X1.yx*.37,rot*X2.yx*.37).rgb; glow+=.5*fm.g;
             float air=max(wk.a,c0*.55)*(.35+.9*fm.b); body+=(uShal*.12+uScat*.8+uDeep*2.)*lit*air*.6; // air beaten into the water
-            float near=smoothstep(.2,.05,px), tex=mix(ft.r*.42+fm.r*.34+ff.g*.24,ft.r*.26+fm.r*.28+ff.g*.22+ff.r*.24,near), streak=smoothstep(.45,.8,textureGrad(uFoam,fw*vec2(.006,.075),pfw*vec2(.006,.075),qfw*vec2(.006,.075)).b);
-            cov=clamp(c0*(.42+.5*c1+.3*streak+.85*clamp(pinch,-.45,.6))+c1*.4*gust*(.35+c0),0.,1.);
-            cov=max(cov,max(wk.r,wash)); float hard=smoothstep(1.-cov,1.-cov+mix(.34,.22,near),tex+.05)*smoothstep(.02,.25,cov)*(.45+.55*smoothstep(.2,.75,cov)); foam=mix(max(hard,cov*cov*.25),cov*.55,smoothstep(.5,5.,px)); // finer than a pixel, only its share of white is left
+            float near=smoothstep(.2,.05,px), tex=mix(ft.r*.42+fm.r*.34+ff.g*.24,ft.r*.26+fm.r*.28+ff.g*.22+ff.r*.24,near), wild=smoothstep(.95,1.2,uSea); vec2 sq=mix(vec2(.006,.075),vec2(.0075,.15),step(.001,wild)); float streak=textureGrad(uFoam,fw*sq,pfw*sq,qfw*sq).b, torn=0.;
+            cov=clamp(c0*(.42+.5*c1+.3*smoothstep(.45,.8,streak)+.85*clamp(pinch,-.45,.6))+c1*.4*gust*(.35+c0),0.,1.);
+            if(wild>0.){ // in a storm: solid white where it breaks, lace as it slides down the back, and at last only lines drawn out by the wind
+              float w0=texture(d0,u0+(vec2(fm.b,ft.b)-.5)*.016+(vec2(ff.g,fm.g)-.4)*.004).a*sh*sh, head=smoothstep(.62,1.02,w0+.2*clamp(pinch,-.7,.8)+.16*(crest-.7)+(fm.r-.45)*.5), lace=smoothstep(.1,.62,w0), line=smoothstep(.5,.66,streak+(ff.b-.5)*.22+(fm.g-.35)*.12);
+              float thin=1.-(.24+.36*lace)*(.55+.6*line), web=smoothstep(thin,thin+mix(.3,.17,near),ft.r*.30+fm.r*.40+ff.r*.30)*lace, sharp=max(head*(.62+.5*smoothstep(.12,.5,ff.r+fm.g*.4)),max(web*(.45+.4*lace),line*lace*(1.-.5*lace)*.42*smoothstep(.2,.55,ff.g+.3*fm.r)));
+              torn=mix(min(sharp,1.),head*.72+lace*(.10+.2*line),smoothstep(.5,5.,px))*wild; cov*=1.-wild; glow+=head*.3; }
+            cov=max(cov,max(wk.r,wash)); float hard=smoothstep(1.-cov,1.-cov+mix(.34,.22,near),tex+.05)*smoothstep(.02,.25,cov)*(.45+.55*smoothstep(.2,.75,cov)); foam=mix(max(hard,cov*cov*.25),cov*.55,smoothstep(.5,5.,px)); foam=max(foam,torn); // finer than a pixel, only its share of white is left
             vec3 Nf=normalize(N+vec3(fm.g-ff.r,.6,fm.b-ff.g)*vec3(.9,1.,.9));
             fcol=vec3(.84,.88,.9)*(uSunCol*(.05+.2*max(dot(Nf,L),0.)+.05*back)+amb*(.62+.3*foam))*(.72+.4*tex);
           }
@@ -190,7 +195,7 @@ export class Ocean {
     this.mesh = new THREE.Mesh(disc(opts.ang, opts.step, opts.wide), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
-    this.mesh.add(spindrift(opts.n > 128 ? 3800 : 1200, this.u, LENGTHS[0], LENGTHS[1]), bowSpray(opts.n > 128 ? 1100 : 320, this.u));
+    this.mesh.add(spindrift(opts.n > 128 ? 2600 : 900, this.u, LENGTHS[0], LENGTHS[1], LAND), bowSpray(opts.n > 128 ? 1100 : 320, this.u));
   }
   private reflScale: number;
   private rings: [number, number, number, number][] = [];
