@@ -1,7 +1,7 @@
 """Look at any part of the world, from anywhere. Needs the dev server on :3100, or SITE=http://127.0.0.1:PORT for a build that exposes __w.
   ~/.claude/skills/motion-studio/.venv/bin/python tools/shoot.py OUTDIR SPEC [SPEC...] [--low] [--phone] [--ms] [--strip N DT] [--size W H] [--ui]
 
-SPEC, the shots a visitor sees:  title  sail  letter  act/kraken+6 (that part of the storm's story, so many seconds in)  lagoon  lagoon/0  fort/2 ...  serpent  storm  spines  drake  sky  ball  dutch
+SPEC, the shots a visitor sees:  title  sail  letter  night/12 (off the harbour, so many seconds in)  act/kraken+6 (that part of the storm's story, so many seconds in)  lagoon  lagoon/0  fort/2 ...  serpent  storm  spines  drake  sky  ball  dutch
 SPEC, a free camera:  NAME=ANCHOR:px,py,pz,lx,ly,lz,fov[,mood[,shadowRadius[,dof]]]
   metres, y up, relative to the anchor and turned with its heading.
   ANCHOR: an isle id | ship | helm (the ship at full sail) | sea (by the ship, but heights measured from the water under the camera) | bottle | captain.ship | captain.ISLE | serpent | spines | drake | sky | ball | dutch
@@ -41,6 +41,7 @@ JS = r'''async ([spec, free, ms, n, dt, wl, scale]) => {
     sky() { sail(1100, 1130, 2.36); run(120); s.root.position.set(1125, 0, 1125); run(300); w.yaw = .5; w.shotAt = w.t; run(3); },
     ball() { const b = X.ball.position; sail(b.x - 60, b.z + 60, .5); run(30); w.hold = { p: [b.x + 4, 3.4, b.z + 9], l: [b.x, 1.6, b.z], fov: 44 }; run(3); },
     dutch() { const g = G('graves'), R = Math.hypot(g.x, g.z), k = (R - 430) / R; sail(g.x * k, g.z * k, Math.atan2(g.x, -g.z)); run(60 * 8); },
+    night(sec) { const g = G('harbour'); sail(g.x + 150, g.z + 330, -1.2); run(Math.round(60 * (+sec || 9))); }, // in the quiet water off the harbour, by moonlight
     drake() { isle('forge'); for (let i = 0; i < 400; i++) { w.step(.1); const p = X.drake.g.position.clone().project(w.cam); if (p.z < 1 && Math.abs(p.x) < .5 && Math.abs(p.y) < .72 && X.drake.g.position.z > G('forge').z + 30) break; } },
   };
   if (spec === 'letter' || free?.anchor === 'bottle') await w.bottle.ink();
@@ -73,8 +74,8 @@ JS = r'''async ([spec, free, ms, n, dt, wl, scale]) => {
     cost = (cost ? cost + ' ' : '') + 'waterline error, drawn minus CPU: ' + bins.filter((b) => b.n).map((b) => `${b.a}-${b.b} m: mean ${(b.s / b.n).toFixed(3)} rms ${Math.sqrt(b.q / b.n).toFixed(3)} worst ${b.m.toFixed(2)} (${b.n})`).join(' | '); }
   return [shots, cost]; }'''
 need = {s.split('=')[1].split(':')[0] if '=' in s else s.split('/')[0] for s in specs}
-need = {n.replace('captain.', '') for n in need}; need = {{'drake': 'forge', 'dutch': 'graves', 'sail': 'lagoon'}.get(n, n) for n in need}
-isles = [i for i in ISLES if i in need]; need = {n.split('+')[0] for n in need}; wild = need & {'act', 'giant', 'kraken', 'eye', 'raiders', 'serpent', 'storm', 'spines', 'sky', 'ball', 'forge', 'graves'}
+need = {n.replace('captain.', '') for n in need}; need = {{'drake': 'forge', 'dutch': 'graves', 'sail': 'lagoon', 'night': 'harbour'}.get(n, n) for n in need}
+isles = [i for i in ISLES if i in need]; need = {n.split('+')[0] for n in need}; wild = need & {'act', 'giant', 'kraken', 'eye', 'raiders', 'serpent', 'storm', 'spines', 'sky', 'ball', 'forge', 'graves', 'harbour'}
 lock = open('/tmp/pirate-shoot.lock', 'w'); fcntl.flock(lock, fcntl.LOCK_EX)
 import re, subprocess, time
 for _ in range(40):  # and only when there is memory for it

@@ -77,7 +77,7 @@ export class World {
     this.sky = new Sky(this.r, this.scene, hi);
     this.ocean = new Ocean(this.r, hi ? { n: 256, ang: 240, step: 0.032, wide: 4.6, reflScale: 0.36 } : { n: 128, ang: 190, step: 0.042, wide: 7, reflScale: 0.3 });
     this.post = new Post(this.r, 0, hi, this.ocean);
-    this.scene.add(this.ocean.mesh, this.ship.root, this.bottle.root, this.wild.root); this.wild.thunder = (near) => this.sound.thunder(near > 0.55); this.wild.cry = (what, loud) => this.voice(what, loud); this.ocean.stir = this.wild.stir;
+    this.scene.add(this.ocean.mesh, this.ship.root, this.bottle.root, this.wild.root); this.wild.thunder = (near) => this.sound.thunder(near > 0.55); this.wild.cry = (what, loud) => this.voice(what, loud); this.ocean.stir = this.wild.stir; this.wild.folk.ring = (x, z, wide) => this.ocean.ring(this.t, x, z, wide, true);
     this.ocean.u.uBot.value = this.bottle.lie; this.lights = new Lights(this.scene, hi ? 5 : 3); this.hands = new Hands(this, halo(0xffa552, 1, 0.9));
     this.ocean.u.uLand.value = this.land.depth;
     this.land.sea = (id, x, z) => { const i = isle(id); return this.ocean.waves.height(i.x + x, i.z + z); };

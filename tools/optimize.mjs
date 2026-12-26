@@ -8,7 +8,7 @@ import fs from "node:fs";
 
 // name: [target triangles, texture size]
 const T = {
-  captain: [1e6, 1024], drake: [1e6, 1024], serpent: [1e6, 1024], giant: [1e6, 512], titan: [1e6, 2048], arm: [1e6, 1024], raft: [1e6, 512], palm: [1e6, 512], grove: [1e6, 512], tree: [1e6, 512], palm_far: [1e6, 512], tree_far: [1e6, 512],
+  captain: [1e6, 1024], drake: [1e6, 1024], serpent: [1e6, 1024], dolphin: [1e6, 1024], mermaid: [1e6, 1024], giant: [1e6, 512], titan: [1e6, 2048], arm: [1e6, 1024], raft: [1e6, 512], palm: [1e6, 512], grove: [1e6, 512], tree: [1e6, 512], palm_far: [1e6, 512], tree_far: [1e6, 512],
   ship_pinnace: [95e3, 1024], dutch_ship_large_01: [40e3, 1024], dutch_ship_medium: [32e3, 1024],
   coastal_cliff_01: [26e3, 1024], coastal_cliff_02: [26e3, 1024], coast_rocks_01: [26e3, 1024], coast_line_01: [16e3, 1024],
   rock_face_01: [8e3, 1024], rock_face_02: [8e3, 1024], namaqualand_cliff_01: [9e3, 1024], namaqualand_boulder_04: [3e3, 512], rock_moss_set_01: [4.2e3, 512],
