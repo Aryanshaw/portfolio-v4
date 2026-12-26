@@ -163,7 +163,7 @@ export class World {
     if (trip !== this.trip) return;
     await shut(3.4); // the bank closes over her, and stays shut until the island is there and its weather has settled
     if (trip !== this.trip) return;
-    this.skyK = 1; this.turning = false; this.mist = this.mistTo = 0; this.fadeRate = 1.4;
+    this.skyK = 1; this.turning = false; this.mist = this.mistTo = 0; this.fadeRate = 1.25;
     this.moor(id); if (item >= 0) { this.pick(this.isles.get(id)!.items[item], true); this.set({ item }); } this.fadeTo = 1;
   }
   /** Someone has seen enough open water. */
