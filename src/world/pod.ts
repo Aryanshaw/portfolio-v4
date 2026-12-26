@@ -58,7 +58,7 @@ export class Pod {
       fragmentShader: `varying float vD,vE; varying vec3 vN,vW,vL; uniform float uTime; uniform vec3 uSunCol; ${NOISE}${SKY}${FOG} void main(){ if(vD<.0) discard; vec3 V=normalize(cameraPosition-vW), n=normalize(vN), up=sky(vec3(0.,1.,0.),7.); float e=1.-abs(dot(n,V)), s=smoothstep(.38,.74,fbm(vL.xz*vec2(5.,2.2)+vec2(0.,uTime*2.6)));
         vec3 c=vec3(.10,.125,.15)*(up*.8+uSunCol*.05)*(.35+.65*max(n.y,0.))*(1.+1.6*smoothstep(-.02,-.14,vL.y)); c+=${LIVE}*(.035+.42*e*e+.22*smoothstep(.75,1.12,vL.z)+.12*smoothstep(-.8,-1.4,vL.z))*(.35+1.1*s)*mix(1.,2.7,smoothstep(8.,38.,distance(vW,cameraPosition))); // a skin of light, brightest where the water is pushed aside; and from far off it is all there is to see
         c*=exp(-vD*vec3(1.6,.80,.70)); float a=.88*exp(-vD*.75)*smoothstep(0.,.05,vD), air=airDepth(cameraPosition,vW); gl_FragColor=vec4(mix(c*smoothstep(0.,.05,vD),airColor(-V)*a,air),a); }` });
-    const under = (this.glow = new THREE.InstancedMesh(g, lit, n)); under.instanceMatrix = mesh.instanceMatrix; under.frustumCulled = false; under.renderOrder = 5.4; this.g.add(mesh, under);
+    const under = (this.glow = new THREE.InstancedMesh(g, lit, n)); under.instanceMatrix.setUsage(THREE.DynamicDrawUsage); under.frustumCulled = false; under.renderOrder = 5.4; this.g.add(mesh, under);
     this.all = Array.from({ length: n }, (_, i) => ({ p: new V3(0, -9, 0), v: new V3(), h: 0, pitch: 0, roll: 0, turn: 0, size: [1.12, 1.24, 1.05, 1.3, 1.0, 1.16, 1.2][i], seed: R() * 40, phase: R() * 6, amp: 0.1, curl: 0, air: false, leap: 0, next: 0, blow: 0, cycle: R(), wet: 0, H: 0, sx: 0, sz: 0, nose: false, tail: false, owed: 0, here: false, big: 1, lane: i, side: 1 }));
   }
   /** How many of them can be seen above the water just now. */ get up() { let n = 0; for (const b of this.all) if (b.here && b.p.y > b.H - 0.15) n++; return n; }
@@ -116,10 +116,10 @@ export class Pod {
       if (b.air || b.leap > 0) { if (nose !== b.nose) { if (nose) W.splash(t, X, Hf, Z, b.v.x * 0.5, b.v.z * 0.5, 0.42 * b.size); else { W.splash(t, X, Hf, Z, b.v.x * 0.42, b.v.z * 0.42, 1.05 * b.size * b.big); if (bay) W.ring?.(X, Z, 0.7 * b.size); W.say?.("splash", 0.7); } } if (tail !== b.tail) { W.splash(t, x, Ht, z, b.v.x * 0.45, b.v.z * 0.45, (tail ? 0.55 : 0.7) * b.size); }
         if (flying) { b.owed += dt * 46 * b.wet; while (b.owed > 1) { b.owed -= 1; const q = Math.abs(Math.sin(t * 91.7 + b.owed * 37 + i) * 4375.85) % 1, l = n - (n + e) * q; W.drip(t, b.p.x + fx * cp * l, b.p.y + sn * l - 0.24 * b.size * (1 - q * 0.6), b.p.z + fz * cp * l, b.v.x * 0.86, b.v.y * 0.5, b.v.z * 0.86); } } }
       b.nose = nose; b.tail = tail; const under = b.H - b.p.y; if (!gone && under < 1.5 && under > -0.35) W.foam(b.p.x - fx * 0.7, b.p.z - fz * 0.7, 0.44 * b.size, clamp(0.30 - 0.14 * under + 0.42 * up, 0.08, 0.7) * (0.62 + 0.38 * Math.sin(b.phase))); if (b.air && !flying) W.foam(X, Z, 0.62 * b.size, 0.6);
-      O.position.copy(b.p); O.rotation.set(-b.pitch, b.h, b.roll, "YXZ"); O.scale.setScalar(b.size); O.updateMatrix(); this.body.setMatrixAt(i, O.matrix); this.pose.setXYZW(i, b.curl, clamp(b.turn * 0.22, -0.25, 0.25), b.phase, b.amp / b.size); this.sea.setXYZW(i, b.H, b.sx, b.sz, b.wet);
+      O.position.copy(b.p); O.rotation.set(-b.pitch, b.h, b.roll, "YXZ"); O.scale.setScalar(b.size); O.updateMatrix(); this.glow.setMatrixAt(i, O.matrix); if (b.p.y < b.H - 0.75 * b.size && ny < Hf - 0.3 && ty < Ht - 0.3) { O.scale.setScalar(1e-4); O.updateMatrix(); } this.body.setMatrixAt(i, O.matrix); /* wholly under, only the light of it is drawn */ this.pose.setXYZW(i, b.curl, clamp(b.turn * 0.22, -0.25, 0.25), b.phase, b.amp / b.size); this.sea.setXYZW(i, b.H, b.sx, b.sz, b.wet);
     }
-    this.g.visible = any; if (any) this.body.instanceMatrix.needsUpdate = this.pose.needsUpdate = this.sea.needsUpdate = true;
+    this.g.visible = any; if (any) this.body.instanceMatrix.needsUpdate = this.glow.instanceMatrix.needsUpdate = this.pose.needsUpdate = this.sea.needsUpdate = true;
   }
-  private hide(i: number) { O.position.set(0, -900, 0); O.rotation.set(0, 0, 0); O.scale.setScalar(1e-4); O.updateMatrix(); this.body!.setMatrixAt(i, O.matrix); }
+  private hide(i: number) { O.position.set(0, -900, 0); O.rotation.set(0, 0, 0); O.scale.setScalar(1e-4); O.updateMatrix(); this.body!.setMatrixAt(i, O.matrix); this.glow!.setMatrixAt(i, O.matrix); }
   end() { for (const b of this.all) b.here = false; this.g.visible = false; this.lively = 0; }
 }
