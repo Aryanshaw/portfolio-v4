@@ -11,9 +11,9 @@ export type Swell = { x: number; z: number; r: number; h: number; t: number; /**
 /** The kraken holds her this long, unless it is hurt enough to let go sooner. */
 export const LET = 17;
 /** Lightning where it does the most good, by part: when, and how bright. Over the squall itself there is more, whenever it likes. */
-const BOLTS: Partial<Record<Act, number[]>> = { raiders: [2.6, 0.7, 8.8, 0.85, 15.2, 0.7], giant: [1.5, 0.8, 3.7, 1, 6.3, 0.75, 9.1, 1, 12.2, 0.7, 16.8, 1], escape: [3.4, 0.9, 9.2, 0.7] };
+const BOLTS: Partial<Record<Act, number[]>> = { raiders: [2.6, 0.7, 8.8, 0.85, 15.2, 0.7], giant: [1.5, 0.8, 3.7, 1, 6.3, 0.75, 9.1, 1, 12.2, 0.7], escape: [5.4, 0.8, 11, 0.7] };
 /** How long each part may last, in seconds. The kraken can be driven off sooner; nothing lasts longer. */
-const LAST: Record<Act, number> = { none: 0, gathering: 11, kraken: 21, raiders: 20, giant: 19, escape: 19, clear: 12 };
+const LAST: Record<Act, number> = { none: 0, gathering: 11, kraken: 21, raiders: 20, giant: 26, escape: 19, clear: 12 };
 const NEXT: Record<Act, Act> = { none: "gathering", gathering: "kraken", kraken: "raiders", raiders: "giant", giant: "escape", escape: "clear", clear: "none" };
 /** How near the worst of it is, at the start and the end of each part. */
 const DREAD: Record<Act, [number, number]> = { none: [0, 0], gathering: [0.05, 0.4], kraken: [0.7, 0.8], raiders: [0.6, 0.85], giant: [0.95, 1], escape: [1, 0.12], clear: [0, 0] };

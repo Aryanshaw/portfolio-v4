@@ -4,7 +4,7 @@ import { model } from "./assets";
 import { canvasTexture, cloth, halo } from "./isles/common";
 import { drake } from "./drake";
 import { Break, Burst, DROPS, FIRE, SCARS, SMOKE, VAPOUR, WOUND, type Aim } from "./burst";
-import { Giant } from "./giant";
+import { BURST, DRAW, Giant, LOOSE } from "./giant";
 import { Hunt, LET } from "./hunt";
 import { Blast } from "./blast";
 import { Kraken } from "./kraken";
@@ -65,6 +65,15 @@ export class Wild {
   /** The giant's last word. */ blast = new Blast(this.low);
   /** Blows the sea open at a place. */
   detonate(t: number, x: number, z: number, calm: boolean) { this.blast.fire(t, x, z, calm); this.hunt.swell = [...this.hunt.swell.filter((q) => !q.blast), this.blast.wave]; }
+  /** It has reached her: a wall of air, and only now the sound of it. */
+  private shock(hard: number) { const s = this.ship; this.say("blast", hard); if (!s || this.hunt.calm) return; const p = s.root.position, q = this.blast.at, side = Math.sign((q.x - p.x) * -s.fz + (q.z - p.z) * s.fx) || 1; s.kick(-side * 7.5 * hard); this.hunt.knock(hard); s.speed *= 1 - 0.35 * hard; }
+  /** The giant's breath, once it has begun to draw it: where it will strike, the light of it, and what it does to the sea. */
+  private breathe(t: number, dt: number, ship: Ship, calm: boolean) {
+    const g = this.giant, T = this.hunt.act === "giant" ? this.hunt.T : 99, p = ship.root.position, q = g.spot; if (!g.on || !g.fires || T > LOOSE + 1.2) { this.blast.breath(null, null, 0); return; }
+    if (T < LOOSE) { const G = g.g.position, side = Math.sign((G.x - p.x) * -ship.fz + (G.z - p.z) * ship.fx) || 1; let f = 165, r = side * 26; for (let i = 0; i < 9; i++) { q.set(p.x + ship.fx * f - ship.fz * r, 0, p.z + ship.fz * f + ship.fx * r); if (Math.hypot(q.x - G.x, q.z - G.z) > 95) break; r -= side * 14; f = Math.max(135, f - 6); } } // well ahead of her, and never under itself
+    if (T > BURST - 1) this.sq.hush(t); if (T >= BURST && T - dt < BURST) this.detonate(t, q.x, q.z, calm);
+    const k = smooth(T, LOOSE, BURST), a = q.x - g.mouth.x, b = q.z - g.mouth.z, l = Math.hypot(a, b) || 1, w = 30 * (1 - k); this.blast.breath(g.mouth, this.o4.set(q.x + (b / l) * w, 0, q.z - (a / l) * w), g.jet);
+  }
   /** Where the waterspouts stand on the sea. */ get feet() { return this.sq.feet; }
   drake = drake;
   /** Anything out here that is painted beforehand. Before each picture. */
@@ -75,7 +84,7 @@ export class Wild {
 
   private built = false; private out = false;
   async build(tick: () => Promise<unknown>) {
-    this.root.add(this.blast.root, this.sq.root, this.spray.mesh, this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.air.mesh, this.gap.mesh, this.kraken.g, this.kraken.head, this.raiders.g, this.giant.g); this.hunt.onAct = (a) => this.turnTo(a); for (const g of [this.spines.g, this.wall.g, this.ball, this.dutch.g]) g.visible = false;
+    this.root.add(this.blast.root, this.sq.root, this.spray.mesh, this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.air.mesh, this.gap.mesh, this.kraken.g, this.kraken.head, this.raiders.g, this.giant.g); this.hunt.onAct = (a) => this.turnTo(a); this.blast.onShock = (hard) => this.shock(hard); for (const g of [this.spines.g, this.wall.g, this.ball, this.dutch.g]) g.visible = false;
     await this.serp.load(); await tick(); await this.makeSpines(); await tick(); await this.makeWall(tick); await tick(); await this.makeBall(); await tick(); await this.makeDutch(); await tick(); await this.kraken.load(); await tick(); await this.raiders.load(); await tick(); await this.giant.load();
     for (const k of SIGHTS) if (localStorage.getItem("seen-" + k)) this.seen.add(k);
   }
@@ -168,7 +177,7 @@ export class Wild {
     if (!this.built) return; this.tall = cam.aspect < 1;
     const p = ship.root.position, sailing = mode === "sail", look = cam.getWorldDirection(this.fw), inView = (q: V, far: number, y = 0) => { const v = this.sp.copy(q).sub(cam.position), l = v.length(); if (l > far) return false; if (v.dot(look) / l > 0.72) return true; v.copy(q).setY(q.y + y).project(cam); return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95; }; // the middle of the picture, or anywhere in it
     if (sailing && !this.out) this.next = Math.max(this.next, t + 11); this.out = sailing; this.stirs = 0; /* a little quiet water first */ this.hits = this.hits.filter((h) => h.until > t); for (const h of this.hits) this.foam(h.x, h.z, h.r, 0.9);
-    { const x = p.x, z = p.z, h = ship.heading; this.sq.update(t, dt, ship, cam, sailing, calm, waves, this.thunder); if (this.hunt.on && this.act !== "gathering") { p.x = x; p.z = z; ship.heading = h; } } /* once the story has her, no spout can turn her out of it */ this.hunt.calm = calm; this.hunt.update(t, dt, ship, this.sq.storm, sailing); if (/kraken|raiders|giant|escape/.test(this.act)) omen.gloom = Math.max(omen.gloom, this.storm); /* however fast she runs, its shadow keeps up with her until she is through */ this.keepUp(); if (this.hunt.struck(dt)) { this.sq.hush(t); this.thunder?.(0.9); } { const k = this.hunt.flash(); if (k > U.uFlash.value) U.uFlash.value = k; } { const w = this.hunt.way, e = this.hunt.gone; this.gapK = damp(this.gapK, w ? smooth(e, 0, 0.25) : 0, w ? 1 : 0.8, dt); if (w || this.gapK > 0.004) this.gap.update(cam.position, w ? w.x : this.gone.x, w ? w.z : this.gone.z, this.gapK, w ? e * e : 1); else this.gap.mesh.visible = false; if (w) this.gone.set(cam.position.x + (w.x - p.x) * 40, 0, cam.position.z + (w.z - p.z) * 40); } this.tell(t, dt, ship, waves, sailing, calm); this.smoulder(t, dt, waves); this.saw("spout", this.sq.grip > 0.45, dt, 0.5);
+    { const x = p.x, z = p.z, h = ship.heading; this.sq.update(t, dt, ship, cam, sailing, calm, waves, this.thunder); if (this.hunt.on && this.act !== "gathering") { p.x = x; p.z = z; ship.heading = h; } } /* once the story has her, no spout can turn her out of it */ this.hunt.calm = calm; this.hunt.update(t, dt, ship, this.sq.storm, sailing); if (/kraken|raiders|giant|escape/.test(this.act)) omen.gloom = Math.max(omen.gloom, this.storm); /* however fast she runs, its shadow keeps up with her until she is through */ this.keepUp(); if (this.hunt.struck(dt)) { this.sq.hush(t); this.thunder?.(0.9); } { const k = this.hunt.flash(); if (k > U.uFlash.value) U.uFlash.value = k; } { const w = this.hunt.way, e = this.hunt.gone; this.gapK = damp(this.gapK, w ? smooth(e, 0, 0.25) : 0, w ? 1 : 0.8, dt); if (w || this.gapK > 0.004) this.gap.update(cam.position, w ? w.x : this.gone.x, w ? w.z : this.gone.z, this.gapK, w ? e * e : 1); else this.gap.mesh.visible = false; if (w) this.gone.set(cam.position.x + (w.x - p.x) * 40, 0, cam.position.z + (w.z - p.z) * 40); } this.tell(t, dt, ship, waves, sailing, calm); this.breathe(t, dt, ship, calm); this.smoulder(t, dt, waves); this.saw("spout", this.sq.grip > 0.45, dt, 0.5);
     if (sailing) for (let i = 0; i < 3; i++) { const f = this.sq.foot(i); if (Math.hypot(f.x - p.x, f.z - p.z) < 150) this.foam(f.x, f.z, i ? 6 : 8.5, 0.9); }
     // in the worst of it, something with a very long back. When the story begins it is ahead of her, and coming: it goes down just before it goes under her
     const s = this.spines, dread = this.act === "gathering", T = this.hunt.T; s.up = damp(s.up, dread ? (T > 0.6 && T < 5.4 ? 1 : 0) : this.storm > 0.25 && !this.hunt.on ? 1 : 0, dread ? 1.1 : this.storm > 0.02 ? 0.7 : 6, dt); s.g.visible = s.up > 0.02; { const bow = ship.heading - Math.PI / 2, off = Math.atan2(Math.sin(s.b - bow), Math.cos(s.b - bow)); if (s.up < 0.03) s.b = bow - 0.8; else { s.w = damp(s.w, 0.055 + 0.13 * smooth(Math.abs(off), 1.1, 1.9), 0.6, dt); s.b += s.w * dt; } } // it crosses ahead of her; and if the wind spins her round, it comes round too
@@ -199,7 +208,7 @@ export class Wild {
     if (this.hunt.quiet > 0.004) for (const o of this.sq.columns) { const u = (o.material as THREE.ShaderMaterial).uniforms.k; u.value *= 1 - this.hunt.quiet; o.visible = u.value > 0.004; }
   }
   /** A part of the story begins. */
-  private turnTo(a: Act) { const s = this.ship; if (!s) return; if (a === "kraken") { this.kraken.begin(s, this.tall); this.course = this.clear(s); } if (a === "raiders") this.raiders.begin(s, this.tall); if (a === "giant") { this.giant.begin(s, 1, this.tall); this.raiders.scatter(this.giant.g); } if (a === "escape") this.kraken.end(); if (a === "none") { this.kraken.end(); this.raiders.end(); this.giant.end(); this.air.clear(); this.threat = this.look = null; } }
+  private turnTo(a: Act) { const s = this.ship; if (!s) return; if (a === "kraken") { this.kraken.begin(s, this.tall); this.course = this.clear(s); } if (a === "raiders") this.raiders.begin(s, this.tall); if (a === "giant") { this.giant.begin(s, 1, this.tall); this.raiders.scatter(this.giant.g); } if (a === "escape") this.kraken.end(); if (a === "none") { this.blast.t0 = -1e3; this.blast.breath(null, null, 0); this.hunt.swell = this.hunt.swell.filter((q) => !q.blast); this.kraken.end(); this.raiders.end(); this.giant.end(); this.air.clear(); this.threat = this.look = null; } }
   private ship?: Ship; private tall = false; private boil = 0;
   /** The heading with the most open water ahead of it: clear of the whirling part, and of the islands. */
   private clear(s: Ship) { const p = s.root.position; let best = 1e9, to = s.heading; for (let i = 0; i < 32; i++) { const h = (i / 32) * Math.PI * 2, x = Math.sin(h), z = -Math.cos(h); let c = Math.abs(Math.atan2(Math.sin(h - s.heading), Math.cos(h - s.heading))) * 22; for (let l = 60; l < 720; l += 60) { const X = p.x + x * l, Z = p.z + z * l; c += Math.max(0, 170 - Math.hypot(X - this.squall.x, Z - this.squall.z)) * 0.6 + Math.max(0, Math.hypot(X, Z) - 500) * 0.3; } if (c < best) { best = c; to = h; } } return to; }
@@ -208,6 +217,8 @@ export class Wild {
   private aside(q: V, ship: Ship, by = 0.8) { const p = ship.root.position, b = Math.atan2(q.x - p.x, -(q.z - p.z)), o = Math.atan2(Math.sin(b - ship.heading), Math.cos(b - ship.heading)), s = Math.sign(o) || 1, h = b + s * (this.tall ? 0.4 - by * 0.22 : 0.8 - by); return this.far.set(p.x + Math.sin(h) * 200, q.y, p.z - Math.cos(h) * 200); }
   /** Straight ahead, for eyes that have been somewhere else. */
   private ahead(ship: Ship) { const p = ship.root.position, h = ship.heading + (this.tall ? 0.4 : 0.8); return this.far.set(p.x + Math.sin(h) * 200, 10, p.z - Math.cos(h) * 200); }
+  /** Looks so far off the bow, to one side or the other. */
+  private glance(ship: Ship, yaw: number) { const p = ship.root.position, h = ship.heading + yaw + (Math.sign(yaw) || 1) * (this.tall ? 0.4 : 0.8); return this.far.set(p.x + Math.sin(h) * 200, 10, p.z - Math.cos(h) * 200); }
   /** Each part of the story, as far as it has got. */
   private tell(t: number, dt: number, ship: Ship, waves: Waves, sailing: boolean, calm: boolean) {
     this.ship = ship; const h = this.hunt, a = h.act, T = h.T, p = ship.root.position, k = this.kraken, r = this.raiders, g = this.giant; if (!h.on) return; this.look = this.threat = null;
@@ -221,7 +232,7 @@ export class Wild {
       } else if (k.gone) k.end();
     }
     if (r.on) { r.update(t, dt, ship, waves, calm, this.say, 4.5); if (a === "raiders") { this.threat = r.lead.p; if (T < 6.5) this.look = this.tall ? this.ahead(ship) : this.aside(r.lead.p, ship, 0.62); } }
-    if (g.on) { if (a === "clear" || (a === "escape" && h.gone > 0.62)) g.sink(); g.update(t, dt, ship, waves, calm, this.say); if (g.beaten) { h.eased = true; if (a === "giant" && !g.standing) h.done = true; } this.threat = a === "clear" || (a === "escape" && h.gone > 0.55) ? null : g.g.position; if (a === "giant") { this.look = this.aside(g.g.position, ship, 0.36); this.saw("spines", g.up > 0.5, dt, 1.6, 0.4); } }
+    if (g.on) { if (a === "clear" || (a === "escape" && h.gone > 0.62)) g.sink(); g.update(t, dt, ship, waves, calm, this.say); if (g.beaten) { h.eased = true; if (a === "giant" && !g.standing) h.done = true; } this.threat = a === "clear" || (a === "escape" && h.gone > 0.55) ? null : g.g.position; if (a === "giant") { const G = g.g.position, b = Math.atan2(G.x - p.x, -(G.z - p.z)), o = Math.atan2(Math.sin(b - ship.heading), Math.cos(b - ship.heading)), both = smooth(T, DRAW - 1.4, DRAW + 0.4) * (g.beaten && !g.fires ? 0 : 1); this.look = both > 0 ? this.glance(ship, (o - Math.sign(o) * 0.36) * (1 - both) + (0.5 * o + Math.sign(o) * 0.04) * both) : this.aside(G, ship, 0.36); /* from the moment it draws breath, both of them: it, and the place it means */ this.saw("spines", g.up > 0.5, dt, 1.6, 0.4); } }
   }
   private door = new V3();
   private attend() { if (this.wall.on) this.door.set(15, 8, 2).applyQuaternion(this.wall.g.quaternion).add(this.wall.g.position); const q = this.serp, D = this.dutch; if (this.hunt.on) return; this.look = q.t > 1 && q.t < 15 ? q.head.position : this.storm > 0.5 && this.spines.g.visible && !this.seen.has("spines") ? this.spines.g.position : D.t > 2 && D.t < 16 ? D.g.position : this.wall.on && this.wall.k > 0.5 && !this.seen.has("sky") ? this.door : null; }
