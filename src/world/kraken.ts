@@ -8,16 +8,16 @@ import type { Waves } from "./waves";
 
 type V = THREE.Vector3; const V3 = THREE.Vector3;
 /** Joints in an arm, its length, and how thick it is so far along: the same numbers as tools/deep.py. */
-const J = 30, LONG = 50, STEP = LONG / (J - 1), thick = (l: number) => { const s = clamp(1 - l / LONG, 0, 1); return 0.07 + 2.35 * s ** 1.22 + 0.5 * s ** 8; };
+const J = 30, LONG = 50, STEP = LONG / (J - 1), thick = (l: number) => { const s = clamp(1 - l / LONG, 0, 1); return 0.035 + 2.4 * s ** 1.12 + 0.6 * s ** 8; };
 type Pose = "sunk" | "trail" | "tower" | "over" | "cock" | "slam" | "grip" | "flinch";
 /** Where an arm comes up, in the ship's own metres (ahead, to starboard), when, and what it is for. */
 const PLAN: { f: number; r: number; at: number; tall: number; do: [number, Pose][] }[] = [
   { f: 16, r: 27, at: 0.2, tall: 1, do: [[0, "tower"], [5.6, "cock"], [7.0, "slam"], [9.2, "tower"]] },
   { f: 30, r: -14, at: 0.9, tall: 0.96, do: [[0, "tower"], [3.4, "over"], [15.5, "tower"]] },
-  { f: -8, r: -21, at: 1.5, tall: 0.92, do: [[0, "tower"], [11.4, "cock"], [12.9, "slam"], [15.2, "tower"]] },
+  { f: 9, r: -25, at: 1.5, tall: 0.92, do: [[0, "tower"], [11.4, "cock"], [12.9, "slam"], [15.2, "tower"]] },
   { f: 47, r: 15, at: 1.9, tall: 0.84, do: [[0, "tower"]] },
   { f: 4, r: 39, at: 2.6, tall: 0.72, do: [[0, "tower"]] },
-  { f: -25, r: 12, at: 2.3, tall: 0.8, do: [[0, "tower"], [4.8, "over"], [15, "tower"]] },
+  { f: -19, r: -24, at: 2.3, tall: 0.8, do: [[0, "tower"], [4.8, "over"], [15, "tower"]] },
   { f: 40, r: -33, at: 3.1, tall: 0.66, do: [[0, "tower"]] },
 ];
 type Arm = { base: V; y: number; yTo: number; rise: number; az: number; ka: Float32Array; kb: Float32Array; p: V[]; q: THREE.Quaternion[]; pose: Pose; since: number; up: boolean; hit: number; seed: number; owed: number; hard: number; wet: number };
@@ -35,7 +35,7 @@ export class Kraken {
   async load() {
     const src = await model("arm"), n = this.low ? 4 : PLAN.length, by = new Map<string, THREE.Mesh>(); src.traverse((o) => { if ((o as THREE.Mesh).isMesh) by.set(o.name, o as THREE.Mesh); });
     this.data = new Float32Array(J * n * 2 * 4); this.tex = new THREE.DataTexture(this.data, J, n * 2, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; this.tex.userData.solid = true;
-    const arm = by.get("arm")!, m = (arm.material as THREE.MeshStandardMaterial).clone(), wet = `{ vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); vec2 q=vec2((vAirPos.x+vAirPos.z)*1.1,vAirPos.y*.16+uTime*.9); float run=smoothstep(.50,.72,fbm(q)*.6+fbm(q*vec2(3.7,2.1))*.4)*smoothstep(1.,.2,nw.y)*WET; outgoingLight+=run*sky(vec3(0.,1.,0.),7.)*.34; outgoingLight*=.55+.45*smoothstep(-1.5,5.,vAirPos.y); }\n#include <opaque_fragment>`;
+    const arm = by.get("arm")!, m = (arm.material as THREE.MeshStandardMaterial).clone(), wet = `{ vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); vec2 q=vec2((vAirPos.x+vAirPos.z)*1.1,vAirPos.y*.16+uTime*.9); float run=smoothstep(.50,.72,fbm(q)*.6+fbm(q*vec2(3.7,2.1))*.4)*smoothstep(1.,.2,nw.y)*WET; outgoingLight+=run*sky(vec3(0.,1.,0.),7.)*.34; outgoingLight*=.65+.35*smoothstep(-1.5,4.,vAirPos.y); }\n#include <opaque_fragment>`;
     m.userData = { w: 1, rim: 0.55, wet: 0 }; m.metalness = 0; m.metalnessMap = null; m.vertexColors = true; for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
     const h = m.clone(); h.userData = { ...m.userData }; const frag = (s: THREE.WebGLProgramParametersWithUniforms, k: string) => { s.fragmentShader = s.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb*=vColor.rgb;").replace("#include <opaque_fragment>", wet.replace("WET", k)); };
     weather(m, (s) => { frag(s, "vWet"); s.uniforms.uArm = { value: this.tex };
@@ -62,8 +62,8 @@ export class Kraken {
   private want(a: Arm, l: number, t: number, slow: number, out: [number, number]) {
     const s = l / LONG, w = Math.sin(l * 0.17 - t * 1.15 * slow + a.seed * 3), v = Math.sin(l * 0.11 - t * 0.8 * slow + a.seed * 5), tip = smooth(s, 0.62, 1); let k = 0, b = 0;
     switch (a.pose) {
-      case "tower": k = -0.010 + 0.030 * smooth(s, 0.35, 0.7) + 0.020 * w + tip * (0.13 + 0.09 * Math.sin(t * 0.55 * slow + a.seed)); b = 0.022 * v + tip * 0.05 * v; break;
-      case "over": k = 0.004 + 0.085 * smooth(s, 0.40, 0.56) * (1 - smooth(s, 0.70, 0.84)) + 0.010 * w + tip * 0.045; b = 0.012 * v + tip * 0.06 * w; break;
+      case "tower": k = -0.016 + (0.020 + 0.022 * Math.sin(a.seed * 2.3)) * smooth(s, 0.3, 0.6) + 0.026 * w + tip * (0.16 + 0.17 * Math.sin(t * 0.5 * slow + a.seed)); b = 0.026 * v + 0.022 * Math.sin(a.seed * 4.1) + tip * (0.05 * v + 0.10 * Math.sin(a.seed * 7)); break;
+      case "over": k = 0.004 + 0.085 * smooth(s, 0.40, 0.56) * (1 - smooth(s, 0.70, 0.84)) + 0.010 * w + tip * (0.10 + 0.08 * Math.sin(t * 0.7 * slow)); b = 0.012 * v + tip * 0.08 * w; break;
       case "grip": k = 0.01 + 0.10 * smooth(s, 0.4, 0.6); b = 0.02 * v; break;
       case "cock": k = -0.030 * smooth(s, 0.2, 0.7) - tip * 0.06; b = 0.045 * (1 - tip); break;
       case "slam": k = 0.010 * w; b = -0.085 * smooth(s, 0.22, 0.36) * (1 - smooth(s, 0.46, 0.62)); break;
@@ -107,6 +107,6 @@ export class Kraken {
     this.tex.needsUpdate = true; for (const s of [...this.struck]) if (s.endsWith("s") && this.arms[+s[0]].pose !== "slam") this.struck.delete(s);
     // for a moment, in a trough, the thing itself
     const up = smooth(T, 8.6, 10.6) * (1 - smooth(T, 13.4, 15)) * (off >= 0 ? Math.max(0, 1 - off) : 1); this.head.visible = up > 0.01;
-    if (this.head.visible) { const x = this.o.x + this.f.x * 30 - this.f.z * 33, z = this.o.z + this.f.z * 30 + this.f.x * 33; this.hy = waves.height(x, z, t); this.head.position.set(x, this.hy - 9 + 8.2 * up + 0.4 * Math.sin(T * 0.9), z); this.head.rotation.y = Math.atan2(-(p.z - z), p.x - x) + 0.30; this.eye.copy(this.head.position).setY(this.hy + 2.5); this.seen = up; foam(x, z, 12, 0.8 * up); }
+    if (this.head.visible) { const x = this.o.x + this.f.x * 30 - this.f.z * 33, z = this.o.z + this.f.z * 30 + this.f.x * 33; this.hy = waves.height(x, z, t); this.head.position.set(x, this.hy - 9 + 11.2 * up + 0.4 * Math.sin(T * 0.9), z); this.head.rotation.y = Math.atan2(-(p.z - z), p.x - x) + 0.30; this.eye.copy(this.head.position).setY(this.hy + 2.5); this.seen = up; foam(x, z, 12, 0.8 * up); }
   }
 }
