@@ -105,7 +105,7 @@ export default function Voyage() {
       if (w.state.mode === "voyage") { if (k === "escape" || k === "enter" || k === " ") { e.preventDefault(); w.skip(); } return; }
       if (w.state.mode === "isle") { if (/^(arrowright|arrowdown|pagedown)$/.test(k)) { e.preventDefault(); show(w.state.item + 1); } else if (/^(arrowleft|arrowup|pageup)$/.test(k)) { e.preventDefault(); show(w.state.item - 1); } else if (k === "escape") { if (w.state.item >= 0) show(-1); else w.leave(); } }
       else if (k === "shift") { if (w.state.mode === "sail") w.keys.add(k); }
-      else if (/^(w|a|s|d|arrow(up|down|left|right))$/.test(k)) { if (!e.repeat && /^(w|arrowup)$/.test(k)) { if (e.timeStamp - tap.current < 320) w.keys.add("run"); tap.current = e.timeStamp; } if (w.state.mode === "title") w.leave(); w.keys.add(k); if (k.startsWith("arrow")) e.preventDefault(); }
+      else if (/^(w|a|s|d|arrow(up|down|left|right))$/.test(k)) { if (!e.repeat && /^(w|arrowup)$/.test(k)) { if (e.timeStamp - tap.current < 360) w.keys.add("run"); tap.current = e.timeStamp; } if (w.state.mode === "title") w.leave(); w.keys.add(k); if (k.startsWith("arrow")) e.preventDefault(); }
       else if (k === "e" && w.state.near) go(w.state.near);
     };
     const up = (e: KeyboardEvent) => { const k = e.key.toLowerCase(), w = world.current; w?.keys.delete(k); if (/^(w|arrowup)$/.test(k)) w?.keys.delete("run"); }, blur = () => world.current?.keys.clear();
@@ -176,7 +176,7 @@ export default function Voyage() {
       {s.mode === "sail" && (
         <section className="helm">
           {s.near ? <button className="go" onClick={() => go(s.near!)}>Drop anchor at {stop(s.near).place}</button> : <p><span className="keys">WASD to steer, Shift to run. Drag to look, scroll to stand back, click to fire.</span><span className="touch">Drag to look around, tap to fire.</span>{seen.length > 0 && <span className="tally">{seen.length} of 7 strange things found</span>}</p>}
-          <div className="touch wheel"><button aria-label="Steer left" onPointerDown={() => wheel(-1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&larr;</button><button className="run" onPointerDown={() => run(true)} onPointerUp={() => run(false)} onPointerLeave={() => run(false)} onContextMenu={(e) => e.preventDefault()}>Run</button><button aria-label="Steer right" onPointerDown={() => wheel(1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&rarr;</button></div>
+          <div className="touch wheel"><button aria-label="Steer left" onPointerDown={() => wheel(-1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&larr;</button><button style={{ marginLeft: "auto", marginRight: "0.7rem" }} onPointerDown={() => run(true)} onPointerUp={() => run(false)} onPointerLeave={() => run(false)} onContextMenu={(e) => e.preventDefault()}>Run</button><button aria-label="Steer right" onPointerDown={() => wheel(1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&rarr;</button></div>
         </section>
       )}
 
