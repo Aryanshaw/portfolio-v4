@@ -66,7 +66,7 @@ export class Giant {
     if (face) { j[1] += (side * 1.9 + (Math.abs(side) < 0.3 ? 0.7 * this.flank : 0)) * k; j[3] -= 1.15 * k; } else j[1] += side * 0.5 * k; j[5] += (face ? 0.30 : 0.62) * k * (Math.sign(side) || 1); j[3] -= 0.25 * k * (on < 0 ? 1 : -1);
     if (b !== "root" && this.T - this.stepAt > 0.25 && this.T - this.stepAt < 2.75) this.stepAt = this.T - 2.75; // whatever it was lifting, it drops
     if (this.hits >= (this.low ? 5 : ENOUGH) && !this.beaten) { this.beaten = true; this.beatAt = this.T; this.roarAt = this.T; cry("giant", 1); } else if (this.hits % 3 === 1 && this.T - this.roarAt > 5 && (this.T < 8 || this.T > 14.5)) { this.roarAt = this.T + 0.25; cry("giant", 0.85); }
-    return face ? 17 : 20;
+    return face ? 21 : 24;
   }
 
   update(t: number, dt: number, ship: Ship, waves: Waves, calm: boolean, cry: (w: string, k: number) => void) {
