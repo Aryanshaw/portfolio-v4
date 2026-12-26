@@ -42,6 +42,27 @@ button:disabled { cursor: default; }
 .title > * { animation: rise 1.6s var(--ease) backwards; } .title > p { animation-delay: 0.35s; } .title > .acts { animation-delay: 0.6s; }
 @media (min-width: 900px) and (min-aspect-ratio: 5/4) { .title h1 span { display: block; } } /* two lines, so the name stands beside the ship and not across it */
 .title > p { margin-top: 1.5rem; font-size: clamp(1.05rem, 1.5vw, 1.3rem); max-width: 30ch; text-wrap: balance; text-shadow: 0 1px 14px rgb(0 0 0 / 0.6); }
+/* the dark before the picture: two halves that meet at the horizon, and part along it */
+.gate { --line: var(--sea); position: absolute; z-index: 30; inset: 0; text-align: center; }
+.gate::before, .gate::after { content: ""; position: absolute; left: 0; right: 0; background: #050708; transition: transform 1.9s cubic-bezier(0.7, 0, 0.18, 1) 0.45s; }
+.gate::before { top: 0; bottom: calc(100% - var(--line)); } .gate::after { top: var(--line); bottom: 0; }
+.gate .horizon { position: absolute; z-index: 1; top: var(--line); left: 0; right: 0; height: 1px; margin-top: -0.5px; background: linear-gradient(to right, transparent, rgb(241 232 214 / 0.16) 18%, rgb(255 206 138 / 0.85) 50%, rgb(241 232 214 / 0.16) 82%, transparent); transition: transform 0.9s var(--ease), opacity 0.9s 0.5s; }
+.gate .horizon::after { content: ""; position: absolute; left: 50%; top: 50%; width: min(46rem, 90vw); height: 9rem; translate: -50% -50%; background: radial-gradient(closest-side, rgb(255 190 110 / 0.13), transparent); opacity: 0.35; transition: opacity 1.6s; }
+.gate[data-ready="true"] .horizon::after { opacity: 1; }
+.gate .wait { position: absolute; z-index: 1; left: 0; right: 0; top: calc(var(--line) + 1.5rem); font-size: 0.875rem; color: rgb(241 232 214 / 0.66); }
+.gate .ask { position: absolute; z-index: 1; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; }
+.gate[data-ready="true"]:not([data-open]) .ask { opacity: 1; visibility: visible; transition: opacity 1.3s 0.25s; }
+.gate .ask p { position: absolute; left: var(--pad); right: var(--pad); bottom: calc(100% - var(--line) + 2rem); font: italic 400 clamp(1.3rem, 2.2vw, 1.75rem)/1.25 var(--font-fell), serif; text-wrap: balance; }
+.gate .ask svg { display: block; margin: 0 auto 1.1rem; color: rgb(255 214 156 / 0.9); }
+.gate .ask div { position: absolute; left: var(--pad); right: var(--pad); top: calc(var(--line) + 2.4rem); display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9rem; }
+.gate .ask button { min-width: 11.5rem; min-height: 3.1rem; border-radius: 2px; font-size: 1rem; }
+.gate .hush { box-shadow: inset 0 0 0 1px rgb(241 232 214 / 0.42); transition: box-shadow 0.3s, transform 0.3s var(--ease); } .gate .hush:active { transform: scale(0.98); }
+@media (hover: hover) { .gate .hush:hover { box-shadow: inset 0 0 0 1px var(--bone); } }
+.gate[data-open]::before { transform: translateY(-101%); } .gate[data-open]::after { transform: translateY(101%); } .gate[data-open] .horizon { opacity: 0; } .gate[data-open] { pointer-events: none; }
+[data-gate="shut"] .title > * { animation-play-state: paused; } [data-gate] .title > h1 { animation-delay: 1.2s; } [data-gate] .title > p { animation-delay: 1.5s; } [data-gate] .title > .acts { animation-delay: 1.75s; } /* the name rises as the dark clears it */
+@media (max-height: 30rem) { .gate .ask p { bottom: calc(100% - var(--line) + 1.3rem); } .gate .ask div { top: calc(var(--line) + 1.5rem); } .gate .ask svg { width: 30px; height: 30px; margin-bottom: 0.6rem; } }
+@media (prefers-reduced-motion: reduce) { .gate::before, .gate::after { transition: opacity 0.6s; } .gate[data-open]::before, .gate[data-open]::after { transform: none; opacity: 0; } }
+
 .acts { display: flex; align-items: center; gap: 1.8rem; margin-top: 1.7rem; }
 .go { background: var(--bone); color: var(--ink); padding: 0.8rem 1.6rem; border-radius: 2px; font-weight: 550; transition: transform 0.3s var(--ease), opacity 0.4s; }
 .go:disabled { position: relative; overflow: hidden; background: rgb(10 18 22 / 0.72); color: var(--bone); box-shadow: inset 0 0 0 1px rgb(241 232 214 / 0.5); }

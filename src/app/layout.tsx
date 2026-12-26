@@ -9,7 +9,7 @@ const flag = Pirata_One({ variable: "--font-flag", weight: "400", subsets: ["lat
 const hand = La_Belle_Aurore({ variable: "--font-hand", weight: "400", subsets: ["latin"], preload: false });
 
 export const metadata: Metadata = {
-  title: "Aryan Shaw",
+  title: "Aryan Shaw - AI engineer",
   description: "Projects, work, design, films and drawings by Aryan Shaw, an AI engineer in Bengaluru who designs what he builds.",
 };
 export const viewport: Viewport = { themeColor: "#0b1418", width: "device-width", initialScale: 1, viewportFit: "cover" };

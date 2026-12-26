@@ -7,6 +7,7 @@ import type { IsleId } from "@/world/layout";
 import type { State, World } from "@/world/world";
 import type { Sight } from "@/world/wild";
 import Chart from "./Chart";
+import Gate from "@/components/Gate";
 import Letter from "./Letter";
 import Log from "./Log";
 import Turn, { flip, onFull, whole } from "./Turn";
@@ -28,6 +29,8 @@ function find(hash: string): { to: "home" | "letter" | "sea" | IsleId; item: num
 /** How far a finger or a wheel travels, in pixels, to get from one thing to the next. */
 const STEP = 560;
 const START: State = { mode: "title", isle: null, item: -1, near: null };
+/** Asked once a visit: coming back from the plain version doesn't bring the question up again. */
+let been = false;
 
 /** A button's words, and the same words in the other colour, uncovered from the left as the scroll goes on. */
 const Fill = ({ children }: { children: string }) => <><span>{children}</span><span className="fill" aria-hidden="true">{children}</span></>;
@@ -36,6 +39,7 @@ export default function Voyage() {
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null), world = useRef<World | null>(null), pins = useRef<HTMLDivElement>(null), walls = useRef<DOMRect[]>([]), menu = useRef<HTMLElement>(null);
   const [s, setS] = useState<State>(START), [load, setLoad] = useState(0), [ready, setReady] = useState(false), [dead, setDead] = useState(false), [sound, setSound] = useState(false), [log, setLog] = useState<Item | null>(null), [seen, setSeen] = useState<Sight[]>([]), [toast, setToast] = useState<Sight | null>(null);
+  const [gate, setGate] = useState<"shut" | "open" | "gone">(() => (been ? "gone" : "shut")), shut = gate === "shut" && !dead; // nobody is kept outside a sea that can't be drawn
   const tap = useRef(-1e4); // when W last went down: twice quickly means run
   const opener = useRef<HTMLElement | null>(null); // where the reader goes back to
   useEffect(() => { if (world.current) world.current.reading = !!log; if (!log) { opener.current?.focus({ preventScroll: true }); opener.current = null; } }, [log]);
@@ -77,15 +81,15 @@ export default function Voyage() {
         await w.load(setLoad);
         if (gone) return;
         w.start(); setReady(true);
-        if (location.hash.length > 1) goTo(location.hash, true);
+        const { to } = find(location.hash); if (been) { if (location.hash.length > 1) goTo(location.hash, true); } else if (to !== "home" && to !== "letter" && to !== "sea") void w.loadIsle(to); // so that it is there when the door opens
         void w.loadRest().then(() => { if (w) setSeen([...w.wild.seen]); });
       } catch (e) { console.error(e); setDead(true); }
     })();
     return () => { gone = true; w?.dispose(); world.current = null; };
   }, [goTo]);
   // the address follows the ship, and the back button turns it round
-  useEffect(() => { if (!ready) return; const h = where(s); if (h !== location.hash) history.pushState(null, "", h || location.pathname + location.search); }, [s, ready]);
-  useEffect(() => { const f = () => { if (where(world.current?.state ?? START) !== location.hash) goTo(location.hash, true); }; addEventListener("popstate", f); return () => removeEventListener("popstate", f); }, [goTo]);
+  useEffect(() => { if (!ready || shut) return; const h = where(s); if (h !== location.hash) history.pushState(null, "", h || location.pathname + location.search); }, [s, ready, shut]);
+  useEffect(() => { const f = () => { if (been && where(world.current?.state ?? START) !== location.hash) goTo(location.hash, true); }; addEventListener("popstate", f); return () => removeEventListener("popstate", f); }, [goTo]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 6500); return () => clearTimeout(t); }, [toast]);
 
   // where the words stand, for the pins to keep clear of. Measured when they change, never while sailing.
@@ -99,6 +103,8 @@ export default function Voyage() {
   const show = useCallback((n: number) => world.current?.show(n), []);
   /** Sound is asked for with a click and starts inside it: no browser allows anything else. What was chosen is remembered. */
   const hear = useCallback((v: boolean) => { const w = world.current; if (!w) return; w.sound.toggle(v); setSound(v); try { localStorage.setItem("sound", v ? "1" : "0"); } catch {} }, []);
+  /** The first press of the visit. It has to be a press: that is what lets a browser make a sound at all. */
+  const enter = useCallback((v: boolean) => { been = true; hear(v); setGate("open"); if (location.hash.length > 1) goTo(location.hash, true); setTimeout(() => setGate("gone"), 3700); }, [hear, goTo]);
   useEffect(() => { // someone who had it on last time gets it back with the first thing they press
     if (!ready) return; let had = false; try { had = localStorage.getItem("sound") === "1"; } catch {} if (!had) return;
     const f = (e: Event) => { if (e instanceof KeyboardEvent && (e.key === "Escape" || e.metaKey || e.ctrlKey || e.altKey)) return; const at = e.target instanceof Element ? e.target : null; if (at?.closest("a")) return; off(); if (!at?.closest("[data-sound]")) hear(true); }, off = () => { removeEventListener("click", f, true); removeEventListener("keydown", f, true); };
@@ -107,7 +113,7 @@ export default function Voyage() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const w = world.current, k = e.key.toLowerCase(); if (!w || e.metaKey || e.ctrlKey || e.altKey) return;
+      const w = world.current, k = e.key.toLowerCase(); if (!w || !been || e.metaKey || e.ctrlKey || e.altKey) return;
       if (k === "escape" && log) return setLog(null); if (log) return;
       if (w.state.mode === "letter") { if (k === "escape") w.home(); return; }
       if (w.state.mode === "voyage") { if (k === "escape" || k === "enter" || k === " ") { e.preventDefault(); w.skip(); } return; }
@@ -131,14 +137,14 @@ export default function Voyage() {
   }, [go]);
   useEffect(() => { // not React's own wheel event, which can't stop the page from bouncing
     const el = stage.current; if (!el) return;
-    const f = (e: WheelEvent) => { if ((e.target as Element).closest?.(".log, .letter, nav")) return; if (e.ctrlKey) return; /* a pinch is the browser's */ e.preventDefault(); scroll((Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1)); };
+    const f = (e: WheelEvent) => { if ((e.target as Element).closest?.(".log, .letter, .gate, nav")) return; if (e.ctrlKey) return; /* a pinch is the browser's */ e.preventDefault(); scroll((Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1)); };
     el.addEventListener("wheel", f, { passive: false }); return () => el.removeEventListener("wheel", f);
   }, [scroll]);
   const run = useCallback((on: boolean) => { const w = world.current; if (on) w?.keys.add("run"); else w?.keys.delete("run"); }, []);
   const wheel = useCallback((v: number) => { if (world.current) world.current.steer = v; }, []);
 
   return (
-    <main ref={stage} className="stage" data-mode={s.mode} data-ready={ready} data-item={item ? "1" : undefined} data-log={log ? "1" : undefined}>
+    <main ref={stage} className="stage" data-mode={s.mode} data-gate={gate === "gone" || dead ? undefined : gate} data-ready={ready} data-item={item ? "1" : undefined} data-log={log ? "1" : undefined}>
       <canvas ref={canvas} aria-hidden="true"
         onPointerDown={(e) => { drag.current = press.current = [e.clientX, e.clientY]; far.current = 0; if (world.current) world.current.gaze.held = true; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { world.current?.pointer((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, e.pointerType === "touch"); const d = drag.current; if (!d) e.currentTarget.style.cursor = world.current?.onCaptain((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2) || world.current?.onBottle((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2) || world.current?.onShip((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2) || world.current?.onDrake((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2) ? "pointer" : ""; if (d) { // a finger moving up and down scrolls, sideways looks round; a mouse button held down always looks round
@@ -148,14 +154,14 @@ export default function Voyage() {
       <div className="scrim" aria-hidden="true" />
       <div className="bars" aria-hidden="true" />
 
-      <div ref={pins} className="pins" inert={!!log || s.mode === "letter"}>
+      <div ref={pins} className="pins" inert={!!log || shut || s.mode === "letter"}>
         {s.mode === "isle" && at?.items.map((it, n) => <button key={at.id + n} data-pin={"i" + n} className="pin" onClick={() => show(n)}><b />{at.id === "graves" ? <span className="sr">{it.title}</span> : <span className={at.id === "films" ? "roomy" : undefined}>{it.title}</span>}</button>)}
         {(s.mode === "title" || s.mode === "sail") && <button data-pin="bottle" className="pin" onClick={() => world.current?.letter()}><b /><span>Something in the water</span></button>}
         {s.mode === "sail" && <span data-pin="storm" className="pin isle"><span>Bad weather</span><i /></span>}
         {s.mode === "sail" && STOPS.map((x) => <button key={x.id} data-pin={x.id} className="pin isle" onClick={() => go(x.id)}><span>{x.label}</span><i /></button>)}
       </div>
 
-      <header inert={!!log}>
+      <header inert={!!log || shut}>
         {s.mode !== "title" ? <button className="name" onClick={() => world.current?.home()}>Aryan Shaw</button> : <span />}
         <div>
           {full !== "no" && <button className="touch" onClick={flip}>{full === "on" ? "Leave full screen" : "Full screen"}</button>}
@@ -165,15 +171,15 @@ export default function Voyage() {
       </header>
 
       {s.mode === "title" && (
-        <section className="title">
+        <section className="title" inert={shut && !dead}>
           <h1><span>Aryan</span> <span>Shaw</span></h1>
           <p>AI engineer who designs what he builds. Systems that remember, reason and keep to the rules.</p>
           {dead ? <p className="note">This browser can&rsquo;t draw the sea. <Link href="/plain">Read the plain version</Link></p>
-            : <div className="acts"><button className="go whitespace-nowrap" disabled={!ready} onClick={() => go("lagoon")}>{ready ? <Fill>Set sail</Fill> : <><i style={{ transform: `scaleX(${0.03 + load * 0.97})` }} /><span>Raising the sails</span></>}</button>{ready && !sound && <button className="quiet -mx-2 whitespace-nowrap max-[379px]:text-[0.84rem]" data-sound aria-label="Set sail with sound" onClick={() => { hear(true); go("lagoon"); }}>With sound</button>}<a href={LINKS.resume} target="_blank" rel="noreferrer">Résumé</a><a href={`mailto:${LINKS.email}`}>Email</a></div>}
+            : <div className="acts"><button className="go whitespace-nowrap" disabled={!ready} onClick={() => go("lagoon")}>{ready ? <Fill>Set sail</Fill> : <><i style={{ transform: `scaleX(${0.03 + load * 0.97})` }} /><span>Raising the sails</span></>}</button><a href={LINKS.resume} target="_blank" rel="noreferrer">Résumé</a><a href={`mailto:${LINKS.email}`}>Email</a></div>}
         </section>
       )}
 
-      {s.mode === "title" && ready && !dead && <Turn full={full} />}
+      {s.mode === "title" && ready && !shut && !dead && <Turn full={full} />}
       {s.mode === "voyage" && at && <p className="heading" key={at.id}>{at.place}</p>}
       {s.mode === "voyage" && <button className="skip" onClick={() => world.current?.skip()}>Skip</button>}
       {s.mode === "letter" && <Letter onClose={() => world.current?.home()} onHarbour={() => go("harbour")} />}
@@ -209,7 +215,8 @@ export default function Voyage() {
         </section>
       )}
 
-      {!dead && <nav aria-label="Islands" ref={menu} inert={!!log}>
+      {gate !== "gone" && !dead && <Gate load={load} ready={ready} open={gate === "open"} onEnter={enter} />}
+      {!dead && <nav aria-label="Islands" ref={menu} inert={!!log || shut}>
         <button aria-current={s.mode === "letter" ? "true" : undefined} disabled={!ready} onClick={() => world.current?.letter()}>About</button>
         {STOPS.map((x) => <button key={x.id} aria-current={s.isle === x.id ? "true" : undefined} disabled={!ready} onClick={() => go(x.id)}>{x.label}</button>)}
       </nav>}
