@@ -1,3 +1,4 @@
+import { manager } from "./assets";
 import { ISLES } from "./layout";
 import type { Mood } from "./moods";
 import { Score, SHEET, type Cue } from "./score";
@@ -29,7 +30,7 @@ export class Sound {
     this.out = gain(0.9, press); this.amb = gain(0.09, this.out); this.fx = gain(0.8, this.out); this.duckTo = gain(1, this.out);
     this.layer("deep", "lowpass", 190, 0.4, 0.09, 0.35); this.layer("wash", "bandpass", 620, 0.5, 0.13, 0.5); this.layer("hiss", "highpass", 2600, 0.3, 0.17, 0.55);
     this.layer("wind", "bandpass", 340, 2.4, 0.07, 0.6, 140); this.layer("howl", "bandpass", 610, 11, 0.13, 0.7, 210); this.layer("rain", "highpass", 1400, 0.2); this.layer("fire", "lowpass", 85, 0.9, 0.31, 0.4);
-    this.score = new Score(c, this.duckTo, (f) => `/a/${f}.m4a`); this.score.onCue = (q, was) => this.sting(q, was);
+    this.score = new Score(c, this.duckTo, (f) => manager.resolveURL(`/a/${f}.m4a`)); this.score.onCue = (q, was) => this.sting(q, was);
     document.addEventListener("visibilitychange", this.show);
   }
   /** Noise through one filter, rising and falling by itself. `roam` is how far the filter wanders, in hertz. */
@@ -92,7 +93,7 @@ export class Sound {
 
   // ---- things that happen
 
-  private fetch(f: Fx) { if (this.asked.has(f)) return; this.asked.add(f); void fetch(`/a/${f}.m4a`).then((r) => { if (!r.ok) throw Error(f); return r.arrayBuffer(); }).then((b) => this.ctx!.decodeAudioData(b)).then((b) => void this.got.set(f, b)).catch(() => {}); }
+  private fetch(f: Fx) { if (this.asked.has(f)) return; this.asked.add(f); void fetch(manager.resolveURL(`/a/${f}.m4a`)).then((r) => { if (!r.ok) throw Error(f); return r.arrayBuffer(); }).then((b) => this.ctx!.decodeAudioData(b)).then((b) => void this.got.set(f, b)).catch(() => {}); }
   /** One recording, once. False if it isn't here yet. */
   private play(f: Fx, loud: number, rate = 1, late = 0, dull = 0) {
     const c = this.ctx!, b = this.got.get(f); if (!b) { this.fetch(f); return false; } const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = loud;
