@@ -61,7 +61,7 @@ export class Giant {
     const R = this.roar, q = R * (0.012 * Math.sin(t * 23) + 0.008 * Math.sin(t * 37)) * sw, [lr, ll] = this.lift, hunch = 0.30 * (1 - smooth(T, 3, 9));
     this.bend("root", 0.02 * sway * sw, 0, 0.018 * Math.sin(T * 0.31) * sw + (ll - lr) * 0.05); this.bend("chest", hunch + 0.022 * breathe - 0.10 * R + 0.06 * (ll + lr), this.yaw * 0.16, (lr - ll) * 0.06);
     this.bend("neck", hunch * 0.6 - 0.05 * this.nod - 0.16 * R + 0.02 * Math.sin(T * 0.53), this.yaw * 0.34, 0); this.bend("skull", 0.10 * this.nod - 0.20 * R + 0.03 * Math.sin(T * 0.6 + 1), this.yaw * 0.42, this.yaw * -0.10 + 0.03 * Math.sin(T * 0.37)); this.bend("maw", 0.05 + 0.03 * breathe + 0.42 * R + q, 0, 0);
-    for (const [s, a, f, l] of [[1, "armL", "foreL", ll], [-1, "armR", "foreR", lr]] as const) { this.bend(a, -0.80 * l + 0.03 * Math.sin(T * 0.42 + s), s * 0.10 * l, s * (0.22 * l + 0.02 * sway)); this.bend(f, -0.55 * l, 0, 0); }
+    for (const [s, a, f, l] of [[1, "armL", "foreL", ll], [-1, "armR", "foreR", lr]] as const) { this.bend(a, -0.95 * l + 0.03 * Math.sin(T * 0.42 + s), s * 0.10 * l, s * (0.22 * l + 0.02 * sway)); this.bend(f, -0.75 * l + 0.55 * l * l, 0, 0); }
     g.updateMatrixWorld(); this.inv.value.copy(g.matrixWorld).invert(); 
     { const h = this.b.skull; this.face.setFromMatrixPosition(h.matrixWorld); this.face.x += Math.sin(this.head + this.yaw) * 22; this.face.z += Math.cos(this.head + this.yaw) * 22; this.face.y -= 8; }
     this.wet.value = Math.max(0.12, 1 - smooth(T, 6, 22) * 0.88); this.pulse.value += dt * (R > 0.1 ? 46 : 19); if (this.pulse.value > 190) this.pulse.value = -50; this.lit.value = damp(this.lit.value, (0.34 + 0.8 * R) * smooth(T, 1.5, 6) * this.up, 1.2, dt);

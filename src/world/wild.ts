@@ -186,7 +186,7 @@ export class Wild {
   /** Each part of the story, as far as it has got. */
   private tell(t: number, dt: number, ship: Ship, waves: Waves, sailing: boolean, calm: boolean) {
     this.ship = ship; const h = this.hunt, a = h.act, T = h.T, p = ship.root.position, k = this.kraken, r = this.raiders, g = this.giant; if (!h.on) return; this.look = this.threat = null;
-    if (a === "escape" ? T < 6 : a === "raiders" ? T > 9 && T < 13 : a === "kraken" ? T < 2 || (T > 15.5 && T < 19) : false) this.look = this.ahead(ship);
+    if (a === "escape" ? T < 6 : a === "raiders" ? T >= 6.5 && T < 13 : a === "kraken" ? T < 2 || (T > 15.5 && T < 19) : false) this.look = this.ahead(ship);
     if (a === "gathering") { if (T > 1.5 && T < 6.5) this.look = this.aside(this.spines.g.position, ship, 0.4); if (T > 7) ship.speed = damp(ship.speed, 7, 0.5 * smooth(T, 7, 10), dt);
       const u = smooth(T, 7.2, 8.4) * (1 - smooth(T, 9.6, 11)); if (u > 0) { // it is under her now: the sea goes smooth and pale, and lifts
         const l = (8.7 - T) * 25, x = p.x + ship.fx * l, z = p.z + ship.fz * l; this.foam(x, z, 17, 0.42 * u); if (T - dt < 8 && T >= 8) { h.wave(t, p.x + ship.fx * 30, p.z + ship.fz * 30, 24, 3.2); h.knock(calm ? 0 : 0.18); if (!calm) ship.kick(1.8); this.say("kraken", 0.35); } this.boil += dt * 16 * u; while (this.boil > 1) { this.boil -= 1; const e = t * 41.3 + this.boil * 9, R = 13 * Math.abs(Math.sin(e * 1.7)), X = x + Math.cos(e) * R, Z = z + Math.sin(e) * R; this.air.emit(t, X, waves.height(X, Z, t) + 0.2, Z, 0, 1.2, 0, 4, VAPOUR, 2.2); } } }
@@ -195,7 +195,7 @@ export class Wild {
         ship.speed = damp(ship.speed, 1.6, 1.6, dt); { const e = ship.speed * dt * 0.94 * smooth(T, 0.4, 2.5) * (k.free ? 0 : 1); p.x -= ship.fx * e; p.z -= ship.fz * e; } const d = Math.atan2(Math.sin(this.course - ship.heading), Math.cos(this.course - ship.heading)); ship.heading += clamp(d * 0.4, -0.13, 0.13) * smooth(T, 1.5, 4) * dt; this.threat = this.squall; if (T > LET && k.on) k.leave(); if (k.gone) h.done = true; if (k.seen > 0.3) this.look = this.aside(k.eye, ship);
       } else if (k.gone) k.end();
     }
-    if (r.on) { r.update(t, dt, ship, waves, calm, this.say, 4.5); if (a === "raiders") { this.threat = r.lead.p; if (T < 7.5) this.look = this.aside(r.lead.p, ship); } }
+    if (r.on) { r.update(t, dt, ship, waves, calm, this.say, 4.5); if (a === "raiders") { this.threat = r.lead.p; if (T < 6.5) this.look = this.aside(r.lead.p, ship, 0.62); } }
     if (g.on) { g.update(t, dt, ship, waves, calm, this.say); this.threat = g.g.position; if (a === "giant") { this.look = this.aside(g.g.position, ship, 0.36); this.saw("spines", g.up > 0.5, dt, 1.6, 0.4); } lightning(g.flash(calm)); }
   }
   private door = new V3();

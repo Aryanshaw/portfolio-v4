@@ -237,7 +237,7 @@ def weigh(P):
     P = np.asarray(P, float); w = np.zeros((len(P), len(BONES))); x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; H = headish(P); J = jawish(H, OPEN / 2)
     up = ss(.2, 4.6, z); line = lambda a, b: seg(P * 1. * np.where(np.arange(3) == 0, 1, 1), a, b); w[:, 0], w[:, 1] = 1 - up, up
     for g, a, f in ((1, 5, 6), (-1, 7, 8)):  # an arm takes with it whatever hangs from it, less and less towards the flank
-        s = np.array([g, 1, 1]); du, tu = seg(P, SH * s, EL * s); df, tf = seg(P, EL * s, WR * s + [0, -.4, -2.2]); d = np.minimum(du, df); side = P[:, 0] * g; k = ss(3.6, 1.0, d) * ss(1.7, 3.6, side + .25 * np.clip(3 - z, 0, 3)) * ss(7.6, 5.6, z + .2 * np.maximum(y, 0)); e = ss(-.9, .9, (du - df) + .4); w *= (1 - k)[:, None]; w[:, a] += k * (1 - e); w[:, f] += k * e
+        s = np.array([g, 1, 1]); du, tu = seg(P, SH * s, EL * s); df = np.minimum(seg(P, EL * s, WR * s)[0], seg(P, WR * s, (5.5 * g, -4.1, -3.6))[0] * .7); d = np.minimum(du, df); side = P[:, 0] * g; k = ss(3.6, 1.0, d) * ss(1.7, 3.6, side + .25 * np.clip(3 - z, 0, 3)) * ss(7.6, 5.6, z + .2 * np.maximum(y, 0)); e = ss(-.9, .9, (du - df) + .4); w *= (1 - k)[:, None]; w[:, a] += k * (1 - e); w[:, f] += k * e
     n = ss(.9, -2.3, y) * ss(2.2, 4.4, z) * ss(3.4, 2.2, x) * (w[:, 5:].sum(1) < .5); w = w * (1 - n)[:, None]; w[:, 2] += n; t = ss(-.30, .28, H[:, 1]) * ss(-1.35, -.95, H[:, 2]) * ss(1.15, .95, H[:, 0]); w = w * (1 - t)[:, None]; w[:, 3] += t
     g = np.maximum(.06, (J[:, 1] - HINGE[0]) * math.tan(OPEN / 2) * .9); j = ss(-g, g, HINGE[1] - .02 - J[:, 2]) * ss(-.10, .50, J[:, 1] - HINGE[0]) * t; w = w * (1 - j)[:, None]; w[:, 4] += j; return w
 def four(w): i = np.argsort(-w, 1)[:, :4]; v = np.take_along_axis(w, i, 1); v[v < .004] = 0; return i, v

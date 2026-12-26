@@ -8,7 +8,7 @@ import type { Waves } from "./waves";
 
 type V = THREE.Vector3; const V3 = THREE.Vector3;
 /** Where each means to be, in her own metres (ahead, to starboard): how it begins, and how far up it gets. */
-const LINE = [{ f0: -78, r0: 128, f1: 26, r1: 66, at: 0 }, { f0: 20, r0: 205, f1: 78, r1: 112, at: 1.5 }, { f0: -40, r0: -140, f1: 34, r1: -84, at: 3 }];
+const LINE = [{ f0: -34, r0: 150, f1: 34, r1: 52, at: 0 }, { f0: 40, r0: 215, f1: 96, r1: 84, at: 1 }, { f0: -20, r0: -150, f1: 74, r1: -70, at: 3 }];
 const SIZE = 1.42, turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 type Raider = { p: V; h: number; v: number; y: number; roll: number; pitch: number; vr: number; hp: number; burn: number; mast: number; load: number; k: number; owed: number; lost: number; caught: number; wake: number };
 type Shot = { p: V; v: V; on: boolean; near: boolean };
@@ -30,7 +30,7 @@ export class Raiders {
           .replace("#include <beginnormal_vertex>", "vec3 b_=" + y0 + "; float fall_=falls_(b_)*aHurt.x; vec3 objectNormal=swing_(normalize(mat3(uBody)*normal),fall_);")
           .replace("#include <begin_vertex>", `vD=b_; vH=aHurt; ${sail ? "{ float a=uTime*1.7+aHurt.z*9.; b_.x+=.16*sin(a+b_.y*.7+b_.z)*smoothstep(.0,1.,fract(b_.y*.13)); }" : ""} vec3 transformed=vec3(0.,4.9,0.)+swing_(b_-vec3(0.,4.9,0.),fall_)-vec3(0.,1.6*abs(sin(fall_)),0.);`).replace("varying vec3 vAirPos;", "varying vec3 vAirPos; uniform float uTime;");
         sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vD; varying vec4 vH;")
-          .replace("#include <map_fragment>", `#include <map_fragment>\n float seed=vH.z*17.; ${sail ? "{ float n=fbm(vec2(vD.z*.9+seed,vD.y*.40))*.55+fbm(vec2(vD.z*3.6+seed,vD.y*1.3))*.45; if(n+vH.y*.10>.655) discard; float g=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=vec3(g)*vec3(1.,.95,.90)*(.55+.9*fbm(vec2(vD.z*.5+seed,vD.y*.3))); diffuseColor.rgb*=1.-.8*smoothstep(.55,.65,n+vH.y*.10); }" : "diffuseColor.rgb*=.55+.6*fbm(vec2(vD.x*.6+seed,vD.y*1.4)); diffuseColor.rgb*=1.-.7*vH.y*smoothstep(.45,.6,fbm(vec2(vD.x*.5+seed,vD.y*.6)));"}`)
+          .replace("#include <map_fragment>", `#include <map_fragment>\n float seed=vH.z*17.; ${sail ? "{ float n=fbm(vec2(vD.z*.9+seed,vD.y*.40))*.55+fbm(vec2(vD.z*3.6+seed,vD.y*1.3))*.45; if(n+vH.y*.10>.70) discard; float g=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=vec3(g)*vec3(1.,.95,.90)*(.55+.9*fbm(vec2(vD.z*.5+seed,vD.y*.3))); diffuseColor.rgb*=1.-.8*smoothstep(.60,.695,n+vH.y*.10); }" : "diffuseColor.rgb*=.55+.6*fbm(vec2(vD.x*.6+seed,vD.y*1.4)); diffuseColor.rgb*=1.-.7*vH.y*smoothstep(.45,.6,fbm(vec2(vD.x*.5+seed,vD.y*.6)));"}`)
           .replace("#include <opaque_fragment>", `${sail ? `{ ${THRU} vec3 nv=normalize((vec4(normal,0.)*viewMatrix).xyz); outgoingLight+=diffuseColor.rgb*(sky(vec3(0.,1.,0.),7.)*.16+uSunCol*.10*thru*max(0.,-dot(nv,uSunDir)))+vec3(1.,.33,.07)*vH.y*.10*exp(-max(0.,vD.y-6.)*.22); }` : hull ? "{ float wet=1.-smoothstep(-.2,2.2,vD.y); outgoingLight*=1.-.45*wet; vec2 w=vec2(vD.x*.62,vD.y*1.0-.35); vec2 f=abs(fract(w)-.5); float pane=step(8.6,vD.x*-1.)*step(3.4,vD.y)*step(vD.y,5.4)*smoothstep(.30,.24,max(f.x,f.y)); outgoingLight+=vec3(1.,.42,.12)*(pane*1.6+vH.y*.55*smoothstep(.5,.7,fbm(vec2(vD.x*.7,vD.y*.8-uTime*.6)))*smoothstep(1.,4.,vD.y)); }" : "outgoingLight+=vec3(1.,.33,.07)*vH.y*.06*exp(-max(0.,vD.y-6.)*.2);"}\n#include <opaque_fragment>`);
       }, s.name);
       const i = new THREE.InstancedMesh(g, s, n); i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); i.frustumCulled = false; i.castShadow = false; i.receiveShadow = false; this.hulls.push(i); this.g.add(i);
@@ -46,12 +46,13 @@ export class Raiders {
   scatter(at: THREE.Object3D | null) { this.ships.forEach((s, i) => { if (s.lost < 0) s.lost = 0; if (at && i === Math.min(1, this.n - 1)) s.caught = 0; }); this.over = at; }
   private over: THREE.Object3D | null = null;
 
-  private split(s: Raider | null, t: number, x: number, y: number, z: number, n: number) { for (let i = 0; i < n; i++) { const a = i * 2.4, h = this.dice(); this.air.emit(t, x, y, z, Math.cos(a) * (3 + 9 * h), 4 + 9 * this.dice(), Math.sin(a) * (3 + 9 * h), 0.7 + 1.6 * h, SPLINTER, 1.7); } for (let i = 0; i < 5; i++) this.air.emit(t, x, y, z, (this.dice() - 0.5) * 5, 2 + 2 * i, (this.dice() - 0.5) * 5, 5 + i, i ? SMOKE : FIRE, 1.6 + 0.3 * i, 0.6); if (s) s.vr += 0.22; }
+  /** Wood coming apart, on something that is itself under way. With a ship of theirs, there is powder about, and it burns. */
+  private split(s: Raider | null, t: number, x: number, y: number, z: number, n: number, wx: number, wz: number) { for (let i = 0; i < n; i++) { const a = i * 2.4, h = this.dice(); this.air.emit(t, x, y, z, wx + Math.cos(a) * (2 + 6 * h), 3 + 7 * this.dice(), wz + Math.sin(a) * (2 + 6 * h), (s ? 0.6 : 0.35) + (s ? 1.5 : 0.8) * h, SPLINTER, 1.5); } for (let i = 0; i < 5; i++) this.air.emit(t, x, y, z, wx + (this.dice() - 0.5) * 5, 2 + 2 * i, wz + (this.dice() - 0.5) * 5, (s ? 5 : 2.6) + i, i || !s ? SMOKE : FIRE, 1.6 + 0.3 * i, s ? 0.6 : 0); if (s) s.vr += 0.22; }
   /** Does a shot of hers meet one of them? */
   hit(p: V, v: V, dt: number, t: number) {
     if (this.T < 0) return false;
     for (const s of this.ships) { if (s.k < 0.3 || s.caught >= 0) continue; const x = p.x + v.x * dt - s.p.x, z = p.z + v.z * dt - s.p.z, y = p.y + v.y * dt - s.p.y, fx = Math.sin(s.h), fz = -Math.cos(s.h), a = x * fx + z * fz, b = -x * fz + z * fx; if (Math.abs(a) > 17 || Math.abs(b) > (y > 8 ? 4 : 5.5) || y < -2 || y > 26) continue;
-      s.hp--; this.split(s, t, p.x, Math.max(p.y, s.p.y + 3), p.z, 14); if (s.hp <= 1) s.burn = Math.max(s.burn, 0.35); if (s.hp <= 0) { s.burn = 1; if (s.mast === 0) s.mast = 0.01 * (b > 0 ? -1 : 1); if (s.lost < 0) s.lost = 0; } return true; }
+      s.hp--; this.split(s, t, p.x, Math.max(p.y, s.p.y + 3), p.z, 14, fx * s.v, fz * s.v); if (s.hp <= 1) s.burn = Math.max(s.burn, 0.35); if (s.hp <= 0) { s.burn = 1; if (s.mast === 0) s.mast = 0.01 * (b > 0 ? -1 : 1); if (s.lost < 0) s.lost = 0; } return true; }
     return false;
   }
 
@@ -65,7 +66,7 @@ export class Raiders {
   update(t: number, dt: number, ship: Ship, waves: Waves, calm: boolean, cry: (w: string, k: number) => void, first: number) {
     if (this.T < 0) return; this.T += dt; const T = this.T, p = ship.root.position; let shown = 0;
     this.ships.forEach((s, i) => {
-      const l = LINE[i], come = smooth(T, l.at, 13 + l.at), fx = Math.sin(s.h), fz = -Math.cos(s.h); let hidden = false;
+      const l = LINE[i], come = smooth(T, l.at, 11 + l.at), fx = Math.sin(s.h), fz = -Math.cos(s.h); let hidden = false;
       if (s.lost < 0) { // racing her: it steers for its place in the line, and gets there a little late
         const f = l.f0 + (l.f1 - l.f0) * come + 7 * Math.sin(T * 0.45 + i * 2), r = (l.r0 + (l.r1 - l.r0) * come) * this.wide + 5 * Math.sin(T * 0.31 + i), X = p.x + ship.fx * f - ship.fz * r, Z = p.z + ship.fz * f + ship.fx * r, dx = X - s.p.x, dz = Z - s.p.z, ahead = dx * ship.fx + dz * ship.fz, across = -dx * ship.fz + dz * ship.fx;
         s.v = damp(s.v, clamp(ship.speed + ahead * 0.5, 3, 56), 1.1, dt); s.h += turn(s.h, ship.heading + clamp(across * 0.028, -0.5, 0.5)) * (1 - Math.exp(-1.5 * dt)); s.load -= dt; if (s.load < 0 && T > first) { s.load = 3.0 + 1.6 * this.dice(); this.fire(s, t, ship, waves, cry, calm); }
@@ -82,7 +83,7 @@ export class Raiders {
     });
     for (const h of this.hulls) h.instanceMatrix.needsUpdate = true; this.hurt.needsUpdate = true;
     this.shots.forEach((b, i) => {
-      if (b.on) { b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); const near = Math.hypot(b.p.x - p.x, b.p.z - p.z), y = b.p.y - p.y; if (b.near && near < 5.5 && y > 0 && y < 9) { b.on = false; this.split(null, t, b.p.x, b.p.y, b.p.z, 16); const side = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; if (!calm) ship.kick(side * 1.6); this.hunt.knock(calm ? 0 : 0.55); cry("hit", 1); } else if (b.p.y < waves.height(b.p.x, b.p.z, t)) { b.on = false; this.air.column(t, b.p.x, b.p.y, b.p.z, 15, 4.6, 15); this.hunt.knock(calm ? 0 : 0.12 * clamp(24 / near, 0, 1)); cry("splash", clamp(40 / near, 0.2, 1)); } }
+      if (b.on) { b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); const near = Math.hypot(b.p.x - p.x, b.p.z - p.z), y = b.p.y - p.y; if (b.near && near < 5.5 && y > 0 && y < 9) { b.on = false; this.split(null, t, b.p.x, b.p.y, b.p.z, 18, ship.fx * ship.speed, ship.fz * ship.speed); const side = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; if (!calm) ship.kick(side * 1.6); this.hunt.knock(calm ? 0 : 0.55); cry("hit", 1); } else if (b.p.y < waves.height(b.p.x, b.p.z, t)) { b.on = false; this.air.column(t, b.p.x, b.p.y, b.p.z, 15, 4.6, 15); this.hunt.knock(calm ? 0 : 0.12 * clamp(24 / near, 0, 1)); cry("splash", clamp(40 / near, 0.2, 1)); } }
       M.makeTranslation(b.p.x, b.on ? b.p.y : -999, b.p.z); this.balls.setMatrixAt(i, M);
     }); this.balls.instanceMatrix.needsUpdate = true;
     if (!shown && !this.shots.some((b) => b.on)) this.end();
