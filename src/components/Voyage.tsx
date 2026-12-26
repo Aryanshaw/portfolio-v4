@@ -149,7 +149,7 @@ export default function Voyage() {
       <div className="bars" aria-hidden="true" />
 
       <div ref={pins} className="pins" inert={!!log || s.mode === "letter"}>
-        {s.mode === "isle" && at?.items.map((it, n) => <button key={at.id + n} data-pin={"i" + n} className="pin" onClick={() => show(n)}><b />{at.id === "graves" ? <span className="sr">{it.title}</span> : <span>{it.title}</span>}</button>)}
+        {s.mode === "isle" && at?.items.map((it, n) => <button key={at.id + n} data-pin={"i" + n} className="pin" onClick={() => show(n)}><b />{at.id === "graves" ? <span className="sr">{it.title}</span> : <span className={at.id === "films" ? "roomy" : undefined}>{it.title}</span>}</button>)}
         {(s.mode === "title" || s.mode === "sail") && <button data-pin="bottle" className="pin" onClick={() => world.current?.letter()}><b /><span>Something in the water</span></button>}
         {s.mode === "sail" && <span data-pin="storm" className="pin isle"><span>Bad weather</span><i /></span>}
         {s.mode === "sail" && STOPS.map((x) => <button key={x.id} data-pin={x.id} className="pin isle" onClick={() => go(x.id)}><span>{x.label}</span><i /></button>)}

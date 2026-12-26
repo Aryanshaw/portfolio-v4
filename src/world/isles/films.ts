@@ -30,16 +30,26 @@ async function frame(f: Film) {
   });
 }
 
+/** The owner's own photographs, subtitled: they are good enough to be taken for stills from something. The first one always opens the show. */
+const MINE: [src: string, says: string][] = [["/me/waves.webp", "This is me, Aryan. Not a film still."], ["/me/storm.webp", "Also me. I'm not in any of these films."]];
+async function own([src, says]: (typeof MINE)[number]) {
+  const ui = getComputedStyle(document.documentElement).getPropertyValue("--font-ui") || "sans-serif", pic = await photo(src), K = 1.2;
+  return canvasTexture(W * K, H * K, (c) => {
+    c.scale(K, K); c.fillStyle = "#0a0908"; c.fillRect(0, 0, W, H); c.imageSmoothingQuality = "high"; if (pic) c.drawImage(pic, 0, 0, W, H);
+    const g = c.createLinearGradient(0, H * 0.74, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.6)"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.font = `600 54px ${ui}`; c.textAlign = "center"; c.lineJoin = "round"; c.lineWidth = 9; c.strokeStyle = "rgba(0,0,0,.85)"; c.strokeText(says, W / 2, H - 62); c.fillStyle = "#f0dfa6"; c.fillText(says, W / 2, H - 62);
+  });
+}
+
 const WHITE = new THREE.Color(1, 0.94, 0.84);
 export async function films(land: Land): Promise<Isle> {
   const s = new Site("films", land, 91), { group: g } = s, r = rng(4), S = { x: 0, z: -29, w: 26, h: 13.98, y: 4.9 }, sand = (x: number, z: number) => land.drawn("films", x, z), pause = () => new Promise((q) => setTimeout(q));
   await document.fonts?.load(`400 90px ${getComputedStyle(document.documentElement).getPropertyValue("--font-fell")}`).catch(() => undefined);
-  // before the feature: two photographs of the owner, as grainy as he left them
-  const still = (n: string) => { const t = texture(`/me/${n}.webp`, true); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; }, me2 = [still("storm"), still("waves")];
+  const me2: THREE.Texture[] = []; for (const m of MINE) me2.push(await own(m));
   const reels: THREE.Texture[] = []; for (const f of FILMS) { reels.push(await frame(f)); await pause(); }
   // the sail
   const geo = new THREE.PlaneGeometry(S.w, S.h, 60, 28), P = geo.getAttribute("position"); for (let i = 0; i < P.count; i++) { const x = P.getX(i) / S.w, y = P.getY(i) / S.h; const ex = Math.max(0, Math.abs(x) * 2 - 0.9) * 10, ey = Math.max(0, Math.abs(y) * 2 - 0.9) * 10; P.setZ(i, -1.1 * Math.cos(x * Math.PI) * Math.cos(y * Math.PI) + 0.1 * Math.sin(x * 40) * (0.5 + y)); P.setX(i, P.getX(i) - Math.sign(x) * ex * 0.16 * (1 - Math.abs(Math.cos(y * Math.PI * 7)))); P.setY(i, P.getY(i) - Math.sign(y) * ey * 0.15 * (1 - Math.abs(Math.cos(x * Math.PI * 10)))); } geo.computeVertexNormals();
-  const u = { fA: { value: reels[0] }, fB: { value: reels[0] }, fK: { value: 1 }, fP: { value: 1 } }, sail = weather(new THREE.MeshStandardMaterial({ color: 0x1c1a17, roughness: 0.95, side: THREE.DoubleSide }), (sh) => {
+  const u = { fA: { value: me2[0] }, fB: { value: me2[0] }, fK: { value: 1 }, fP: { value: 1 } }, sail = weather(new THREE.MeshStandardMaterial({ color: 0x1c1a17, roughness: 0.95, side: THREE.DoubleSide }), (sh) => {
     Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vF; uniform float uTime;").replace("#include <begin_vertex>", "vF=uv; vec3 transformed=position; transformed.z+=(.2*sin(uTime*.8+uv.x*5.)+.07*sin(uTime*1.5-uv.x*13.+uv.y*4.))*sin(uv.y*3.1416)*sin(uv.x*3.1416);");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vF; uniform sampler2D fA,fB; uniform float fK,fP;\nvec2 patch_(vec2 m,vec2 c,vec2 h,float a){ vec2 q=m-c; q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a)); vec2 d=abs(q)-h; float e=max(d.x,d.y); return vec2(smoothstep(.03,.0,e),smoothstep(.028,.01,abs(e+.13))*step(.42,fract((q.x+q.y)*2.6))); }").replace("#include <emissivemap_fragment>", `{ vec2 q=(vF-.5)*1.02+.5; float fr=floor(uTime*18.); q+=(vec2(h12(vec2(fr,1.)),h12(vec2(fr,2.)))-.5)*vec2(.0012,.0022); // the gate never held quite still
       vec3 c=mix(texture2D(fA,q).rgb,texture2D(fB,q).rgb,smoothstep(0.,1.,fK)); vec2 e=smoothstep(vec2(0.),vec2(.012,.02),q)*smoothstep(vec2(1.),vec2(.988,.98),q); vec2 m=vF*vec2(26.,14.); float sx=abs(fract(vF.x*12.)-.5), seam=1.-.2*smoothstep(.022,.0,sx)+.07*smoothstep(.02,.034,sx)*smoothstep(.06,.034,sx); vec2 pa=patch_(m,vec2(21.4,10.9),vec2(1.15,.8),.09)+patch_(m,vec2(4.1,11.6),vec2(.7,.95),-.12)+patch_(m,vec2(23.7,3.1),vec2(.8,1.2),.05)+patch_(m,vec2(15.9,1.35),vec2(1.3,.55),-.04); seam*=(1.-.14*min(1.,pa.x))*(1.-.4*min(1.,pa.y)); float fold=cos(uTime*.8+vF.x*5.)*.055+cos(uTime*1.5-vF.x*13.+vF.y*4.)*.06*sin(vF.y*3.1416); seam*=1.+fold+.12*(fbm(vF*vec2(5.,3.))-.5); float weave=.95+.05*sin(vF.x*2200.)*sin(vF.y*1200.);
@@ -91,15 +101,16 @@ export async function films(land: Land): Promise<Isle> {
   ]);
   const boat = (await model("dutch_ship_medium")).clone(true); boat.position.set(-58, -0.4, 6); boat.rotation.set(0.04, 1.1, 0.05); g.add(boat);
   await captain("knees", me.x, me.y, me.z + 0.04, Math.PI, g, sand); // elbows on his knees, watching
-  const all = [...reels, ...me2], grey = { col: new THREE.Color(0.86, 0.94, 1), p: 0.62 }; let on = 0; const show = (i: number) => { if (i === on) return; u.fA.value = u.fB.value; u.fB.value = all[i]; u.fK.value = 0; on = i; };
+  const all = [...reels, ...me2], grey = { col: new THREE.Color(0.86, 0.94, 1), p: 0.62 }; let on = reels.length, clock = 0, last = 0; const show = (i: number) => { if (i === on) return; u.fA.value = u.fB.value; u.fB.value = all[i]; u.fK.value = 0; on = i; };
   const seatFor = (i: number): V3 => { const n = FILMS.length, rows = Math.ceil(n / 4), m = Math.ceil(n / rows), row = Math.floor(i / m), k = i % m, w = Math.min(m, n - row * m), z = 1 + (row / Math.max(1, rows - 1)) * 12.5, x = 0.7 + (k - (w - 1) / 2) * 0.163 * (30.2 - z); return [x, sand(x, z) + 0.25, z]; }; // every title gets a place in the rows
   const T: NonNullable<Shot["tall"]>[] = ([[-1, 20], [-4.4, 18.6], [1, 19], [-2.8, 21]] as const).map(([x, z]) => ({ p: [x, sand(x, z) + 2.6, z], l: [0, 8.6, S.z], fov: 50, dof: 0 }));
   const V: Shot[] = [{ p: [-3.3, me.y + 2.2, 9.6], l: [-0.6, 9.4, S.z], fov: 34, dof: 0.05, shut: true }, { p: [9.4, me.y + 1.9, 2], l: [-0.6, 9.6, S.z], fov: 38, dof: 0.05, shut: true }, { p: [7.6, py + 2.95, 24.8], l: [0.8, 9, S.z], fov: 29, dof: 0.08, shut: true }, { p: [-10.4, me.y + 1.6, -4], l: [0.6, 9.8, S.z], fov: 42, dof: 0.05, shut: true }];
   const near = [0.86, 0.9, 0.92, 0.92, 0.94, 0.8, 0.84, 0.84], aim = [[0.6, 0.6], [0, 0.6], [0.8, 0.8], [-0.3, 1], [-0.9, 0.9], [0.9, 0.9], [-0.7, 0.9], [0.6, 1]]; // the poster fills the frame, and no two are framed alike
   return {
     id: "films", group: g, items: FILMS.map((_, i) => { const q = V[i % V.length], k = i % 8; return { ...q, fov: q.fov! * near[k], l: [q.l[0] + aim[k][0], q.l[1] + aim[k][1], q.l[2]] as V3, }; }).map((q, i) => ({ ...q, tall: T[i % T.length], pin: seatFor(i) })), alone: true, arrive: { p: [0.5, 2.95, 30.2], l: [1.3, 6.9, S.z], fov: 45, shut: true, tall: { p: [0.5, 3.6, 57], l: [0.4, 6.4, S.z] } }, moor: { x: 46, z: 122, heading: -0.45 },
-    update(t, dt, item) {
-      show(item >= 0 ? clamp(item, 0, reels.length - 1) : (() => { const k = Math.floor(t / 7); return k % 2 ? ((k - 1) / 2) % reels.length : reels.length + ((k / 2) % 2); })()); u.fK.value = Math.min(1, u.fK.value + dt * 1.3); const T = tone[on] ?? grey, f = 0.92 + 0.08 * Math.sin(t * 21) * Math.sin(t * 13);
+    update(t, dt, item, cam) {
+      const seated = item < 0 && !!cam && Math.hypot(cam.x - g.position.x, cam.z - g.position.z) < 75 && t - last < 1; last = t; clock = seated ? clock + dt : 0; // the show starts when you sit down, and starts again every time you come back to your seat
+      show(item >= 0 ? clamp(item, 0, reels.length - 1) : (() => { const k = clock < 10 ? 0 : 1 + Math.floor((clock - 10) / 7); return k % 2 ? ((k - 1) / 2) % reels.length : reels.length + ((k / 2) % me2.length); })()); u.fK.value = Math.min(1, u.fK.value + dt * 1.3); const T = tone[on] ?? grey, f = 0.92 + 0.08 * Math.sin(t * 21) * Math.sin(t * 13);
       wash.forEach((l, i) => { l.color.lerp(T.col, 1 - Math.exp(-3 * dt)); l.intensity = [150, 80][i] * T.p * f; }); shaft.col.value.copy(wash[0].color).lerp(WHITE, 0.15); shaft.k.value += ((0.45 + 0.55 * T.p) * f - shaft.k.value) * (1 - Math.exp(-12 * dt)); lamps.forEach((l) => l.userData.flicker(t, 0.8)); wheels.forEach((w, i) => (w.rotation.x = -t * [1.7, 2.5][i]));
     },
   };
