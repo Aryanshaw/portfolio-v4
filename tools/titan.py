@@ -107,7 +107,7 @@ def flesh(P, crust=True):
     # skin between the fingers
     for a, b in zip(FN[:-1], FN[1:]):
         c = (np.asarray(a[1]) + b[1]) / 2; m = np.nonzero(((P - c.astype(F32)) ** 2).sum(1) < 2.6 ** 2)[0]
-        if len(m): v = P[m]; da, ta = seg(v, a[0], a[1]); db, tb = seg(v, b[0], b[1]); n = unit(np.cross(np.asarray(a[1]) - a[0], np.asarray(b[1]) - np.asarray(a[1]))); h = np.abs((v - np.asarray(a[0])) @ n); wide = np.linalg.norm(np.asarray(a[1]) - b[1]); d[m] = smin(d[m], np.maximum(np.maximum(h - .07, da + db - wide * 1.10), np.maximum(ta, tb) - .999), .20)
+        if len(m): v = P[m]; da, ta = seg(v, a[0], a[1]); db, tb = seg(v, b[0], b[1]); n = unit(np.cross(np.asarray(a[1]) - a[0], np.asarray(b[1]) - np.asarray(a[1]))); h = np.abs((v - np.asarray(a[0])) @ n); wide = np.linalg.norm(np.asarray(a[1]) - b[1]); d[m] = smin(d[m], np.maximum(np.maximum(h - .07, da + db - wide * 1.04), np.maximum(ta, tb) - .60), .14)
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     # throat and belly are pleated like a whale's; the flanks sag in folds
     front = ss(.4, -1.2, y) * ss(-3, .2, z) * ss(3.1, 1.9, x); pl = x * (1.30 + .55 * ss(2.4, 5.6, z)) + .10 * np.sin(z * 1.3)
@@ -142,7 +142,7 @@ def surface():
             a = np.floor(np.array(lo) / vox).astype(int); b = np.ceil(np.array(hi) / vox).astype(int)
             for s in range(a[0], b[0], 24): I = np.stack(np.meshgrid(np.arange(s, min(s + 24, b[0])), np.arange(a[1], b[1]), np.arange(a[2], b[2]), indexing='ij'), -1); d = chunks(flesh, I.reshape(-1, 3) * vox).reshape(I.shape[:3]).astype(F32); g.copyFromArray(np.clip(d, -4 * vox, 4 * vox), ijk=(s, int(a[1]), int(a[2])))
         g.background = 4 * vox; p, q = g.convertToQuads(0.); return p * vox, q
-    vox = float(A[2]) if len(A) > 2 else .06; v, q = run([((-8.6, -10.2, -5.6), (8.4, 7.2, 13.2))], vox); say('shape', v.shape, v.min(0), v.max(0)); np.savez(W + '/shape.npz', v=v.astype(F32), q=q)
+    vox = float(A[2]) if len(A) > 2 else .06; v, q = run([((-8.6, -10.2, -6.2), (8.6, 7.2, 13.2))], vox); say('shape', v.shape, v.min(0), v.max(0)); np.savez(W + '/shape.npz', v=v.astype(F32), q=q)
 if stage == 'shape': surface(); sys.exit()
 def normals(v, q): n = np.zeros_like(v, float); g = np.cross(v[q[:, 2]] - v[q[:, 0]], v[q[:, 3]] - v[q[:, 1]]) if q.shape[1] == 4 else np.cross(v[q[:, 1]] - v[q[:, 0]], v[q[:, 2]] - v[q[:, 0]]); [np.add.at(n, q[:, i], g) for i in range(q.shape[1])]; return unit(n)
 def ppm(path, a): import zlib; a = (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8); h, w, _ = a.shape; raw = np.concatenate([np.zeros((h, 1), np.uint8), a.reshape(h, -1)], 1).tobytes(); k = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + k(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + k(b'IDAT', zlib.compress(raw, 3)) + k(b'IEND', b''))
@@ -159,7 +159,7 @@ if stage == 'see': z = np.load(W + '/shape.npz'); see(A[2], z['v'], normals(z['v
 if stage == 'out': NS = {}; sys.argv = ['', 'x', W]; exec(open('tools/deep.py').read().split('# ================')[0], NS); glb, Mesh, tube, grid, png = [NS[k] for k in ('glb', 'Mesh', 'tube', 'grid', 'png')]  # the same hand-written GLB, and the same tubes
 if stage == 'low':
     import bpy
-    z = np.load(W + '/shape.npz'); bpy.ops.wm.read_factory_settings(use_empty=True); v, q = z['v'], z['q']; keep = v[:, 2] > -4.6; q = q[keep[q].all(1)]; use = np.unique(q); re = np.full(len(v), -1); re[use] = np.arange(len(use)); v, q = v[use], re[q]
+    z = np.load(W + '/shape.npz'); bpy.ops.wm.read_factory_settings(use_empty=True); v, q = z['v'], z['q']; keep = (v[:, 2] > -4.6) | (v[:, 1] < -3.3); q = q[keep[q].all(1)]; use = np.unique(q); re = np.full(len(v), -1); re[use] = np.arange(len(use)); v, q = v[use], re[q]
     me = bpy.data.meshes.new('t'); me.vertices.add(len(v)); me.vertices.foreach_set('co', v.ravel()); me.loops.add(len(q) * 4); me.loops.foreach_set('vertex_index', q.ravel()); me.polygons.add(len(q)); me.polygons.foreach_set('loop_start', np.arange(len(q)) * 4); me.polygons.foreach_set('loop_total', np.full(len(q), 4)); me.update(calc_edges=True); o = bpy.data.objects.new('t', me); bpy.context.scene.collection.objects.link(o); o.select_set(True); bpy.context.view_layer.objects.active = o
     h = headish(v); face = ss(-.2, .3, h[:, 1]) * ss(-1.2, -.8, h[:, 2]); deep = ss(-1.2, -2.6, v[:, 2]) * (1 - ss(3.6, 4.4, np.abs(v[:, 0])) * ss(-.4, -1.4, v[:, 1])); hand = ss(3.6, 4.4, np.abs(v[:, 0])) * ss(.6, -.6, v[:, 1]) * ss(3.5, 1.5, v[:, 2]); g = o.vertex_groups.new(name='g'); w = np.clip(.5 - .45 * face + .5 * deep - .12 * reefy(v) - .25 * hand, 0.01, 1)
     for k in range(21): i = np.nonzero(np.round(w * 20) == k)[0]; len(i) and g.add(i.tolist(), k / 20, 'REPLACE')
