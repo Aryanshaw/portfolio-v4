@@ -25,7 +25,7 @@ W, H = (int(size[0]), int(size[1])) if size else ((390, 844) if phone else (1440
 ISLES = ['lagoon', 'fort', 'yard', 'pages', 'graves', 'films', 'forge', 'harbour']
 JS = r'''async ([spec, free, ms, n, dt, wl, scale]) => {
   const w = __w, s = w.ship, X = w.wild, V = w.cam.position.constructor, one = 1 / 60;
-  w.paused = true; w.trip++; w.hold = null; w.fadeTo = w.fade = 1; w.scale = scale; w.resize(); w.keys.clear(); w.t = 100; w.ocean.waves.last = 100;
+  w.paused = true; w.trip++; w.hold = null; w.fadeTo = w.fade = 1; w.scale = scale; w.resize(); w.keys.clear(); w.t = 100; w.ocean.waves.last = 100; if (X.hunt) { X.hunt.to('none'); X.hunt.hold = X.hunt.hush = X.hunt.danger = 0; X.hunt.rest = 1e9; X.hunt.armed = false; } /* the storm's story keeps out of every shot but its own */
   const run = (k) => { for (let i = 0; i < k; i++) w.step(one); };
   const sail = (x, z, h) => { w.state = { mode: 'sail', isle: null, item: -1, near: null }; s.root.position.set(x, 0, z); s.heading = h; s.speed = s.throttle = 13; s.rudder = 0; w.shotAt = w.t; w.yaw = 0; w.pitch = .16; };
   const isle = (id, k = -1) => { w.state = { mode: 'isle', isle: id, item: -1, near: null }; w.moor(id); if (k >= 0) { w.state = { ...w.state, item: k }; w.pick(w.isles.get(id).items[k], true); } w.fade = w.fadeTo = 1; w.scale = scale; w.resize(); run(1); w.ocean.waves.sea.value = w.sky.now.sea; run(150); }; // the page changes the sea behind its fade
