@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { U, NOISE, RAW_NOISE, SKY, FOG, blit, clamp, damp, pass } from "./shared";
+import { U, NOISE, RAW_NOISE, SKY, FOG, blit, clamp, damp, pass, smooth } from "./shared";
 import { Waves, LENGTHS, RING, SHOAL, WIND, gains } from "./waves";
 import { ISLES } from "./layout";
 import { bowSpray } from "./fx";
-import { spindrift } from "./spray";
+import { prow, spindrift } from "./spray";
 
 const LANDS = ISLES.length;
 
@@ -198,9 +198,9 @@ export class Ocean {
     this.mesh = new THREE.Mesh(disc(opts.ang, opts.step, opts.wide), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
-    this.mesh.add(spindrift(opts.n > 128 ? 2600 : 900, this.u, LENGTHS[0], LENGTHS[1], LAND), bowSpray(opts.n > 128 ? 1100 : 320, this.u));
+    this.mesh.add(spindrift(opts.n > 128 ? 2600 : 900, this.u, LENGTHS[0], LENGTHS[1], LAND), bowSpray(opts.n > 128 ? 1100 : 320, this.u), (this.prow = prow(this.u, LENGTHS[0], LENGTHS[1], opts.n <= 128)));
   }
-  private reflScale: number;
+  private reflScale: number; private prow: THREE.Object3D; private thrown = 0;
   private rings: [number, number, number, number][] = [];
   /** A ring in the water, so many metres from crest to crest. A stone's is deeper and lasts longer than a fingertip's. */
   ring(t: number, x: number, z: number, wide: number, stone = false) { this.rings.unshift([x, z, t, stone ? -wide : wide]); this.rings.length = Math.min(8, this.rings.length); }
@@ -213,7 +213,7 @@ export class Ocean {
   private h = 800;
   setSize(w: number, h: number) { this.h = h; const k = this.reflScale * Math.min(1, Math.sqrt(2.6e6 / (w * h))); this.refl.setSize(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))); } // a mirror broken up by waves needs no more than this
 
-  update(t: number, dt: number, ship: { x: number; z: number; fx: number; fz: number; speed: number }) {
+  update(t: number, dt: number, ship: { x: number; z: number; fx: number; fz: number; speed: number; /** How deep the stem is in it, in metres, and how hard it just struck. */ dip?: number; slam?: number }) {
     this.waves.update(t); this.owed += dt; const steps = Math.min(3, Math.floor(this.owed * 60 + 0.5)); this.owed = steps === 3 ? 0 : this.owed - steps / 60; this.rings = this.rings.filter((r) => t - r[2] < (r[3] < 0 ? 4.5 : 2.2)); this.rings.forEach((r, i) => (this.u.uDrop.value as THREE.Vector4[])[i].set(...r)); this.u.uDrops.value = this.rings.length; // still water pays for none, and only the patch round them pays for these
     if (this.rings.length) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z, s, w] of this.rings) { const l = Math.abs(w), k = (t - s) * 1.25 * Math.sqrt(l) + l * (0.2 + 3 * (1.1 + (t - s) * 0.7)); a = Math.min(a, x - k); b = Math.max(b, x + k); c = Math.min(c, z - k); d = Math.max(d, z + k); } (this.u.uPatch.value as THREE.Vector4).set((a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2); }
     const { disp: d, deriv: g } = this.waves, u = this.u;
@@ -230,8 +230,9 @@ export class Ocean {
     u.uShip.value.set(ship.x, ship.z, ship.fx, ship.fz);
     const bx = ship.x + ship.fx * 17, bz = ship.z + ship.fz * 17, y = this.waves.height(bx, bz, t), rise = dt > 1e-3 ? clamp((y - this.bowY) / dt, -4, 4) : 0, now = Math.floor(t * 30), k = clamp(ship.speed / 13, 0, 1.5);
     this.bowY = y; this.slam = damp(this.slam, clamp(0.3 + rise * 0.55, 0, 1.7), 9, dt); // she throws most when the sea comes up to meet her
+    const throw_ = clamp(smooth(ship.speed, 15, 34) * (0.5 + 0.24 * clamp((ship.dip ?? 0) + 0.4, 0, 3) + 0.25 * clamp(rise * 0.3, 0, 1)) + (ship.slam ?? 0) * (0.25 + 0.75 * smooth(ship.speed, 6, 20)), 0, 1.5); this.thrown = throw_ > 0.03 ? 2.2 : this.thrown - dt; this.prow.visible = this.thrown > 0; // by speed, and by how much sea there is in front of her
     if (now < this.slot || now - this.slot > 64) this.slot = now - 1;
-    if (now > this.slot) { const D = this.bow.image.data as Float32Array; for (; this.slot < now; ) { this.slot++; const o = (this.slot % 64) * 4; D[o] = bx; D[o + 1] = y; D[o + 2] = bz; D[o + 3] = k * k * this.slam; D[o + 256] = ship.fx; D[o + 257] = ship.fz; D[o + 258] = ship.speed; } this.bow.needsUpdate = true; }
+    if (now > this.slot) { const D = this.bow.image.data as Float32Array; for (; this.slot < now; ) { this.slot++; const o = (this.slot % 64) * 4; D[o] = bx; D[o + 1] = y; D[o + 2] = bz; D[o + 3] = k * k * this.slam * (1 - 0.75 * throw_); D[o + 256] = ship.fx; D[o + 257] = ship.fz; D[o + 258] = ship.speed; D[o + 259] = throw_; } this.bow.needsUpdate = true; }
     const M = this.moved, W = u.uWakeBox.value; M.w0.value.copy(steps > 1 ? this.wakeBox.set(X, Z, S, 0) : W); M.k0.value = this.wake[steps ? this.wi ^ 1 : this.wi].texture; M.e0.value = this.waves.before[0]; M.e1.value = this.waves.before[1]; M.d0.value = d[0]; M.d1.value = d[1];
     u.uWake.value = M.k1.value = this.wake[this.wi].texture; W.set(X, Z, S, 0); M.w1.value.copy(W);
   }

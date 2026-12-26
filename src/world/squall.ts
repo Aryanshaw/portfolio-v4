@@ -4,7 +4,7 @@ import type { Ship } from "./ship";
 
 const V3 = THREE.Vector3;
 /** What the world tells the storm (where the story stands, how fast she runs), and what the storm tells the world: the light of a stroke that falls near, and the glow of one that stays in the clouds. */
-export const omen = { act: "none" as string, danger: 0, bolt: new THREE.Vector4(0, 1, 0, 0), sheet: new THREE.Vector4(0, 1, 0, 0), /** How far the wall has opened, 0 to 1. */ open: 0 };
+export const omen = { act: "none" as string, danger: 0, bolt: new THREE.Vector4(0, 1, 0, 0), sheet: new THREE.Vector4(0, 1, 0, 0), /** How far the wall has opened, 0 to 1. */ open: 0, /** How far its shadow has fallen over her, which is well before the rain. */ gloom: 0 };
 const HIGH = 165;
 /** The line a spout hangs on, in metres from its foot. Wanders slowly, more the higher it gets. */
 const BEND = `vec2 bend(float y,float t){ return vec2(sin(y*3.1+t*.5)*10.*y+sin(y*7.-t*.9)*2.4*y,cos(y*2.6+t*.42)*9.*y); }`;
@@ -29,7 +29,7 @@ export class Squall {
           vec3 D=normalize(vP-cameraPosition), amb=sky(vec3(0.,1.,0.),7.); vec2 to=normalize(cameraPosition.xz-vP.xz), sl=normalize(uSunDir.xz+1e-4); float afar=smoothstep(160.,420.,distance(vP,cameraPosition)); al*=mix(1.,smoothstep(.62,.34,y),afar); float dark=c*c*smoothstep(1.,.5,abs(s)*1.4), turn=dot(vec2(to.y,-to.x),sl)*clamp(s,-1.,1.); vec3 col=amb*(.12+.92*smoothstep(.28,.74,n)-.26*dark*(1.-.5*y))*(1.+.55*turn); /* lit from one side, so it is round */ col=mix(col,amb*(.62+.8*n),smoothstep(.1,.8,foot)*.9); col+=uSunCol*.05*pow(max(0.,dot(D,uSunDir)),3.)*(1.-c); col=mix(col,sky(normalize(vec3(D.x,max(D.y,.06),D.z)),3.5),smoothstep(.22,.85,y)*.92*(1.-afar)); col*=1.-.55*afar;
           gl_FragColor=vec4(applyAir(col,cameraPosition,vP),al); }` });
     for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(g, make()); o.frustumCulled = false; o.renderOrder = 7; o.layers.enable(1); o.visible = false; o.scale.setScalar(i ? 0.74 : 1); this.spouts.push(o); this.root.add(o); }
-    this.rainK = { value: 0 }; this.rain = downfall(low ? 900 : 2300, this.fell, this.rush, this.rainK); this.rain.layers.set(2); this.rain.visible = false; this.root.add(this.rain);
+    this.rainK = { value: 0 }; this.rain = downfall(low ? 1000 : 3200, this.fell, this.rush, this.rainK); this.rain.layers.set(2); this.rain.visible = false; this.root.add(this.rain);
     // from outside it is a wall: a drum of cloud winding over the sea, spread into a shelf at the top, rain hanging from its foot, an edge that holds the light. One sheet that faces you, on which the round of it is worked out
     const wg = new THREE.PlaneGeometry(2, 1, 1, 1); wg.translate(0, 0.5, 0); this.wallK = { value: 0 };
     this.wall = new THREE.Mesh(wg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...U, k: this.wallK, spark: { value: this.spark } },
@@ -67,7 +67,8 @@ export class Squall {
     const p = ship.root.position, a = 1.9 + t * 0.0045, hunting = /kraken|raiders|giant|escape/.test(omen.act), D = this.drift; this.at.set(Math.sin(a) * 470, 0, -Math.cos(a) * 470);
     { let x = 0, z = 0; if (sailing && hunting) { x = p.x - this.at.x; z = p.z - this.at.z; const X = this.at.x + x, Z = this.at.z + z, R = Math.hypot(X, Z), q = R > 520 ? 520 / R : 1; x = X * q - this.at.x; z = Z * q - this.at.z; } const dx = x - D.x, dz = z - D.y, l = Math.hypot(dx, dz), v = Math.min(l, (hunting ? 15 : 5) * dt); if (l > 0.01) { D.x += (dx / l) * v; D.y += (dz / l) * v; } this.at.x += D.x; this.at.z += D.y; }
     const near = Math.hypot(p.x - this.at.x, p.z - this.at.z); omen.open = omen.act === "clear" ? Math.min(1, omen.open + dt / 8) : near > 620 || !sailing ? 0 : omen.open; const shut = 1 - omen.open * omen.open * (3 - 2 * omen.open); this.storm = sailing ? (1 - smooth(near, 185, 430)) * shut : 0; this.boat.value.set(p.x, p.z, ship.fx, ship.fz);
-    { const c = Math.hypot(cam.position.x - this.at.x, cam.position.z - this.at.z); this.wallK.value = damp(this.wallK.value, sailing ? shut * (1 - smooth(c, 1500, 1800)) * smooth(c, 400, 620) : 0, 1.2, dt); this.wall.visible = this.wallK.value > 0.01; this.wall.position.set(this.at.x, -3, this.at.z); }
+    omen.gloom = sailing ? (1 - smooth(near, 215, 560)) * shut : 0;
+    { const c = Math.hypot(cam.position.x - this.at.x, cam.position.z - this.at.z); this.wallK.value = damp(this.wallK.value, sailing ? shut * (1 - smooth(c, 1500, 1800)) * smooth(c, 215, 400) : 0, 1.2, dt); this.wall.visible = this.wallK.value > 0.01; this.wall.position.set(this.at.x, -3, this.at.z); }
     const show = sailing ? (1 - smooth(near, 1000, 1200)) * shut : 0;
     this.spouts.forEach((o, i) => {
       const b = t * (i % 2 ? -0.05 : 0.07) + i * 2.1, R = 62 + i * 48 + 34 * Math.sin(t * 0.11 + i * 2.4), k = (o.material as THREE.ShaderMaterial).uniforms.k; o.position.set(this.at.x + Math.cos(b) * R, -1.5, this.at.z + Math.sin(b) * R); k.value = damp(k.value, show, 1.5, dt); o.visible = k.value > 0.004;
@@ -96,7 +97,7 @@ export class Squall {
       omen.sheet.set(Math.sin(y), 0.24, Math.cos(y), 0); this.way.set(Math.sin(y) * D, 78, Math.cos(y) * D).normalize(); omen.bolt.set(this.way.x, this.way.y, this.way.z, 0); if (this.storm > 0.1) thunder?.(near * this.storm);
     }
     const s = t - this.lit, up = Math.min(1, s / 0.03), fall = up * Math.exp(-s * (this.kind === 2 ? 6.5 : 5)), on = calm || s > 1.4 ? 0 : fall * this.storm; // it dies away without flickering
-    if (this.storm > 0.05 && !calm) U.uFlash.value = on * [0.16, 0.3, 0.62][this.kind]; omen.sheet.w = on * [2.3, 1.1, 0.8][this.kind]; omen.bolt.w = this.kind === 2 ? on * (0.5 + 0.5 * this.power) : 0;
+    if (this.storm > 0.05 && !calm) U.uFlash.value = on * [0.16, 0.28, 0.5][this.kind]; omen.sheet.w = on * [2.3, 1.1, 0.8][this.kind]; omen.bolt.w = this.kind === 2 ? on * (0.5 + 0.5 * this.power) : 0;
     this.boltK.value = calm || this.kind === 0 ? 0 : clamp(up * Math.exp(-s * 8), 0, 1) * this.storm; this.bolt.visible = this.boltK.value > 0.01;
   }
   /** The foot of the spout nearest a place. */
@@ -115,12 +116,12 @@ const BOX = [46, 26, 46];
  */
 function downfall(n: number, fell: THREE.Vector3[], rush: THREE.IUniform, k: THREE.IUniform) {
   const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1), r = new Float32Array(n * 4), rand = rng(3); g.index = q.index; g.setAttribute("position", q.getAttribute("position")); for (let i = 0; i < n * 4; i++) r[i] = rand(); g.setAttribute("r", new THREE.InstancedBufferAttribute(r, 4)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uNoise: U.uNoise, uFlash: U.uFlash, fell: { value: fell }, rush, k },
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uNoise: U.uNoise, uFlash: U.uFlash, fell: { value: fell }, rush, k },
     vertexShader: `attribute vec4 r; uniform float uTime,k,uFlash; uniform vec3 fell[3],rush; varying float a,v; ${NOISE}
       void main(){ const vec3 B=vec3(${BOX.map((x) => x.toFixed(1)).join()}); int c=int(r.w*2.999); vec3 p=mod(r.xyz*B+fell[c]-cameraPosition,B)-B*.5, w=p+cameraPosition; float sheet=smoothstep(.34,.66,fbm(w.xz*.045-fell[1].xz*.04)), d=length(p);
         a=(.10+.9*sheet)*k*smoothstep(.7,2.6,d)*smoothstep(24.,12.,length(p.xz))*smoothstep(13.,9.,abs(p.y)); v=position.y; vec3 e=p-rush*(.019+.012*fract(r.w*7.)); vec4 P=viewMatrix*vec4(w,1.), E=viewMatrix*vec4(e+cameraPosition,1.);
         gl_Position=vec4(2.,2.,2.,1.); if(a<.01||P.z>-.35||E.z>-.35) return; vec4 A=projectionMatrix*P, C=projectionMatrix*E; float asp=projectionMatrix[1][1]/projectionMatrix[0][0]; vec2 l=(C.xy/C.w-A.xy/A.w)*vec2(asp,1.); float L=max(length(l),1e-4); l/=L; vec4 X=mix(A,C,position.y+.5);
-        X.xy+=vec2(-l.y/asp,l.x)*position.x*(.0042+.03/d)*X.w; a*=min(1.,.05/L+.35)*(1.+2.2*uFlash); gl_Position=X; }`,
+        X.xy+=vec2(-l.y/asp,l.x)*position.x*(.0028+.026/d)*X.w; a*=min(1.,.05/L+.35)*(1.+2.2*uFlash); gl_Position=X; }`,
     fragmentShader: "varying float a,v; void main(){ gl_FragColor=vec4(vec3(.62,.72,.78)*a*.30*smoothstep(.5,.0,abs(v)),1.); }" });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = 9; return me;
 }

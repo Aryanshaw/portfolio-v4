@@ -397,10 +397,11 @@ export class World {
       this.dry = this.dry === null ? y - n.p.y : damp(this.dry, y - n.p.y, 5, dt); this.cam.position.y = Math.max(n.p.y + this.dry, W.height(n.p.x, n.p.z) + 1);
     } else { this.dry = null; this.cam.position.y = Math.max(this.cam.position.y, W.height(n.p.x, n.p.z) + 1.5); }
     if (!this.calm) this.cam.position.y += Math.sin(this.t * 0.7) * 0.12;
-    this.cam.lookAt(n.l); if (!this.calm) { const q = this.t, j = 0.0035 * this.run * clamp(s.speed / 30, 0, 1.4) + 0.008 * s.slam + 0.022 * clamp(this.tale.shake ?? 0, 0, 1); this.cam.rotateZ(Math.sin(q * 0.5) * 0.006 + s.rudder * (0.012 + 0.075 * this.run) + s.tilt * 0.22 * Math.max(this.run, rough * 0.6)); if (j > 1e-4) { this.cam.rotateX(j * (Math.sin(q * 9.1) * 0.6 + Math.sin(q * 14.3 + 1) * 0.4)); this.cam.rotateY(j * (Math.sin(q * 7.7 + 2) * 0.6 + Math.sin(q * 12.9) * 0.4)); this.cam.rotateZ(j * 0.8 * Math.sin(q * 6.3 + 4)); } }
+    this.jolt[0] = damp(this.jolt[0], s.slam, 11, dt); this.jolt[1] = damp(this.jolt[1], clamp(this.tale.shake ?? 0, 0, 1), 16, dt); // a blow comes in over a few frames, or it looks like a dropped one
+    this.cam.lookAt(n.l); if (!this.calm) { const q = this.t, j = 0.0035 * this.run * clamp(s.speed / 30, 0, 1.4) + 0.008 * this.jolt[0] + 0.022 * this.jolt[1]; this.cam.rotateZ(Math.sin(q * 0.5) * 0.006 + s.rudder * (0.012 + 0.075 * this.run) + s.tilt * 0.22 * Math.max(this.run, rough * 0.6)); if (j > 1e-4) { this.cam.rotateX(j * (Math.sin(q * 9.1) * 0.6 + Math.sin(q * 14.3 + 1) * 0.4)); this.cam.rotateY(j * (Math.sin(q * 7.7 + 2) * 0.6 + Math.sin(q * 12.9) * 0.4)); this.cam.rotateZ(j * 0.8 * Math.sin(q * 6.3 + 4)); } }
     this.finishCam();
   }
-  private zoom = 1; private run = 0; private lift = 0; private back = 4; private dry: number | null = null;
+  private zoom = 1; private run = 0; private lift = 0; private back = 4; private jolt = [0, 0]; private dry: number | null = null;
   private tl = new THREE.Vector3(); private tr = new THREE.Vector3();
   /** The log is open on the right, so the picture makes room. */
   reading = false; private sx = 0; private sy = 0;
@@ -412,12 +413,15 @@ export class World {
 
   /** The fog bank: how thick, how thick it means to be, and how far the weather has turned inside it. */
   private mist = 0; private mistTo = 0; private fadeRate = 2.2; private turning = false; private skyFrom: MoodName = "gold"; private skyTo: MoodName = "gold"; private skyK = 1; private skyHold = false; private held_ = false;
-  private weather() {
+  private air = { m: "gold" as MoodName, k: 0, mode: "" };
+  private weather(dt: number) {
     if (this.state.mode === "voyage") { if (!this.skyHold) this.sky.set(this.skyFrom, this.skyTo, THREE.MathUtils.smoothstep(this.skyK, 0, 1)); return; }
     const s = this.state; if (s.mode === "isle" && s.isle) { const m = isle(s.isle).mood; this.sky.set(m, m, 1); return; }
     const p = this.ship.root.position; let best = 0, m: MoodName = "gold";
-    for (const i of ISLES) { if (!this.isles.has(i.id)) continue; const k = 1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - i.x, p.z - i.z), 290, 600); if (k > best) { best = k; m = i.mood; } }
-    if (this.wild.storm > best) { best = this.wild.storm; m = "gale"; }
+    for (const i of ISLES) { if (!this.isles.has(i.id)) continue; const k = (1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - i.x, p.z - i.z), 290, 600)) * (1 - omen.gloom); if (k > best) { best = k; m = i.mood; } }
+    if (omen.gloom > best) { best = omen.gloom; m = "gale"; }
+    // from one weather to another she always passes through the open sea's own, and never faster than an eye can follow
+    const A = this.air, cut = this.fade < 0.05 || s.mode !== A.mode; if (cut) { A.m = m; A.k = best; A.mode = s.mode; } else if (m !== A.m && A.k > 0.01) A.k = Math.max(0, A.k - dt * 0.55); else { A.m = m; A.k += clamp(best - A.k, -dt * 0.3, dt * 0.3); } m = A.m; best = A.k;
     this.sky.set("gold", m, best);
   }
 
@@ -428,13 +432,13 @@ export class World {
     s.still = this.calm; s.glow.value = (1.5 / this.sky.now.exposure) * (1 - THREE.MathUtils.smoothstep(U.uSunDir.value.y, 0.3, 0.48)); // nobody lights a lamp at noon
     s.update(dt, this.t, this.ocean.waves);
     if (h) { this.cam.position.set(...h.p); this.cam.lookAt(...h.l); this.cam.fov = h.fov ?? 38; this.cam.updateProjectionMatrix(); if (h.mood) this.sky.set(h.mood, h.mood, 1); this.post.dof = h.dof ?? 0; this.post.focus = Math.hypot(h.p[0] - h.l[0], h.p[1] - h.l[1], h.p[2] - h.l[2]); }
-    else { this.direct(dt); this.weather(); }
+    else { this.direct(dt); this.weather(dt); }
     const m = this.sky.now, o = this.ocean;
     { const e = this.cam.matrixWorld.elements, d = U.uSunDir.value, k = clamp(-(e[8] * d.x + e[9] * d.y + e[10] * d.z), 0, 1) ** 4; this.post.iris = this.state.mode === "isle" ? 1 : 1 / (1 + k * Math.max(0, m.power * m.exposure - 6) * 0.11); }
     this.post.under = clamp((o.waves.height(this.cam.position.x, this.cam.position.z) - this.cam.position.y) * 12, 0, 1); this.post.water.copy(this.sky.water.value);
     o.waves.sea.value = damp(o.waves.sea.value, m.sea, this.fade < 0.05 ? 1e3 : 0.8, dt); o.waves.gale.value = m.gale || o.waves.gale.value > 0.004 ? damp(o.waves.gale.value, m.gale, this.fade < 0.05 ? 1e3 : 0.55, dt) : 0; // a long sea takes longer to get up, and to lie down
     o.u.uDeep.value.fromArray(m.deep); o.u.uScat.value.fromArray(m.scat); o.u.uShal.value.fromArray(m.shal); o.u.uGlow.value = m.glow; o.u.uClear.value = m.clear;
-    o.update(this.t, dt, { x: s.root.position.x, z: s.root.position.z, fx: s.fx, fz: s.fz, speed: s.speed });
+    o.update(this.t, dt, { x: s.root.position.x, z: s.root.position.z, fx: s.fx, fz: s.fz, speed: s.speed, dip: s.dip, slam: s.slam });
     const at = this.state.mode === "isle" && !h && this.move >= 1 && this.fade > 0.5 ? this.state.isle : null, I = at ? this.isles.get(at) : undefined, shut = Math.abs(this.gaze.x) < 0.02 && !!(this.state.item < 0 ? I?.arrive : I?.items[this.state.item])?.shut;
     { const c = this.cam.matrixWorld.elements, dx = s.root.position.x - c[12], dz = s.root.position.z - c[14], n = Math.hypot(c[0], c[2]) || 1, x = Math.abs(dx * c[0] + dz * c[2]) / n, z = (dx * c[2] - dz * c[0]) / n, a = Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect); s.root.visible = !(shut && x * Math.cos(a) - z * Math.sin(a) > 27); } // moored out of the picture: its shadow and its reflection cost as much as the ship
     const lone = this.state.mode === "isle" && !h && this.state.isle && this.isles.get(this.state.isle)?.alone ? this.state.isle : null;
@@ -462,7 +466,7 @@ export class World {
     this.fade = damp(this.fade, this.fadeTo, this.fadeRate, dt); if (Math.abs(this.fade - this.fadeTo) < 0.004) this.fade = this.fadeTo;
     this.mist = damp(this.mist, this.mistTo, 0.9, dt); if (this.turning) this.skyK = Math.min(1, this.skyK + dt / 3.4 * clamp(this.mist * 2.4 - 0.3, 0, 1));
     this.post.bank = 1 - (1 - Math.max(this.mist, this.veil)) * (1 - ease(clamp(1 - this.fade, 0, 1)));
-    this.post.calm = this.calm; this.sound.update(m, s.speed, this.t);
+    this.post.haste = this.calm || h ? 0 : clamp(this.run * clamp((s.speed - 14) / 24, 0, 1) + 0.35 * clamp(this.tale.shake ?? 0, 0, 1), 0, 1); this.post.drops = this.state.mode === "sail" && !h ? damp(this.post.drops, this.wild.storm * clamp(0.45 + (s.rush > 0.3 ? clamp(s.dip * 0.16, 0, 0.5) : 0), 0, 1), 0.5, dt) : 0; this.post.calm = this.calm; this.sound.update(m, s.speed, this.t);
     this.pins();
   }
   private bolt = false;

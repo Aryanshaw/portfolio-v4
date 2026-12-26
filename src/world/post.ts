@@ -127,12 +127,22 @@ export class Post {
       vec3 c=Y(old(u,T)), A=texelFetch(lo,p,0).rgb-vec3(0.,.5,.5), B=texelFetch(hi,p,0).rgb-vec3(0.,.5,.5), mid=(A+B)*.5, ext=(B-A)*.5+1e-4, k=abs((c-mid)/ext); float far=max(k.x,max(k.y,k.z)); if(far>1.) c=mid+(c-mid)/far; // only as far from today's picture as today's picture allows
       float near_=exp(-2.6*dot(f,f)), w=max(1./(age+1.),mix(.045,.1,min(1.,move*.1))*(.35+.65*near_)); o=vec4(R(mix(c,a,w)),min(age+1.,24.)); }`,
     { s: { value: null }, lo: { value: null }, hi: { value: null }, h: { value: null }, z: { value: null }, jit: { value: new THREE.Vector2() }, back: { value: new THREE.Matrix4() }, toHull: { value: new THREE.Matrix4() }, hullBack: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, was: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, H: { value: 0 }, cut: { value: 1 } });
+  /** The world as the shutter smears it: each point drawn out along the way it crossed the lens since the last frame. A quarter of the size, and the ship left out of it, as she travels with us. */
+  private mPlate = pass(`out vec4 o; uniform sampler2D s; uniform highp sampler2D z; uniform mat4 toHull; uniform vec2 px; void main(){ vec3 c=(texture(s,vUv+px*vec2(-1.,-1.)).rgb+texture(s,vUv+px*vec2(1.,-1.)).rgb+texture(s,vUv+px*vec2(-1.,1.)).rgb+texture(s,vUv+px).rgb)*.25; float her=0.; for(int i=0;i<5;i++){ vec2 q=vUv+px*3.*(i==0?vec2(0.):i==1?vec2(1.,0.):i==2?vec2(-1.,0.):i==3?vec2(0.,1.):vec2(0.,-1.)); vec4 l=toHull*vec4(q*2.-1.,texture(z,q).r*2.-1.,1.); l/=l.w; if(abs(l.x)<13.&&l.y>1.2&&l.y<46.&&abs(l.z)<24.) her=1.; } o=vec4(c,1.-her); }`, { s: { value: null }, z: { value: null }, toHull: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() } });
+  private mSmear = pass(`out vec4 o; uniform sampler2D s; uniform highp sampler2D z; uniform mat4 back; uniform float k,asp,how; void main(){ vec4 me=texture(s,vUv), b=back*vec4(vUv*2.-1.,texture(z,vUv).r*2.-1.,1.); vec2 v=b.w>0.?(vUv-(b.xy/b.w*.5+.5))*k:vec2(0.); float l=length(v*vec2(asp,1.)); if(l>.16) v*=.16/l; l=min(l,.16);
+      vec3 c=vec3(0.); float w=1e-3; for(int i=0;i<13;i++){ float t=(float(i)-6.)/12.; vec4 q=texture(s,vUv+v*t); float g=q.a*(1.-.55*abs(t)*1.6); c+=q.rgb*g; w+=g; } vec2 r=(vUv-.5)*vec2(asp,1.); o=vec4(mix(me.rgb,c/w,step(.01,w)),me.a*smoothstep(.0025,.014,l)*smoothstep(.10,.62,length(r))*how); }`, { s: { value: null }, z: { value: null }, back: { value: new THREE.Matrix4() }, k: { value: 1 }, asp: { value: 1.7 }, how: { value: 0 } });
+  private smear: THREE.WebGLRenderTarget[] = []; private at = 0; private idle = 0;
+  /** How much the speed shows, 0 to 1, and how wet the glass is. */
+  haste = 0; drops = 0;
   /** To the screen: a touch of edge (AMD RCAS, MIT) and film grain. */
-  private mOut = pass(`out vec4 o; uniform sampler2D s; uniform float t,k; ${NOISE}
+  private mOut = pass(`out vec4 o; uniform sampler2D s,fast; uniform float t,k,haste,wet,asp; ${NOISE}
     void main(){ ivec2 p=ivec2(gl_FragCoord.xy),M=textureSize(s,0)-1;
       #define T(x,y) texelFetch(s,clamp(p+ivec2(x,y),ivec2(0),M),0).rgb
       vec3 b=T(0,-1),d=T(-1,0),e=T(0,0),f=T(1,0),h=T(0,1), mn=min(min(b,d),min(f,h)), mx=max(max(b,d),max(f,h)), lo=mn/(4.*mx+1e-4), hi=(1.-mx)/(4.*mn-4.-1e-4), l3=max(-lo,hi); float l=max(-.1875,min(max(l3.r,max(l3.g,l3.b)),0.))*k; vec3 c=clamp((l*(b+d+f+h)+e)/(4.*l+1.),0.,1.);
-      float y=dot(c,vec3(.2126,.7152,.0722)); c+=(h12(gl_FragCoord.xy+fract(t)*vec2(311.,173.))-.5)*.01*(1.-y*.6); o=vec4(c,1.); }`, { s: { value: null }, t: U.uTime, k: { value: 0.5 } });
+      if(haste>0.){ vec4 m=texture(fast,vUv); c=mix(c,m.rgb,m.a); }
+      if(wet>0.){ // a few drops on the glass: each hangs, swells, and is blown off towards the rim
+        vec2 g=vUv*vec2(asp,1.)*4.6; for(int j=0;j<2;j++){ vec2 q=g*(j==0?1.:2.3)+float(j)*7.3, i=floor(q), h=h22(i+float(j)*19.); float life=t*(.16+.22*h.x)+h.y*9., n=floor(life), a=fract(life); vec2 h2=h22(i+n*3.1+float(j)*5.); if(h2.x>wet*.30) continue; vec2 away=normalize((i+.5)/(j==0?1.:2.3)-vec2(asp,1.)*2.3+.01), at=.32+.36*h22(i+n*7.7)+away*.22*smoothstep(.5,1.,a)*vec2(1.,1.)-vec2(0.,.12*a*a); vec2 d=fract(q)-at; d*=1.+.16*vec2(sin(d.y*31.+h2.x*40.),sin(d.x*27.+h2.y*40.)); d.y*=.7+.35*h2.x; float R=(.035+.075*h2.y*h2.y)*smoothstep(0.,.12,a)*smoothstep(1.,.78,a), l=length(d)/max(R,1e-3); if(l<1.){ vec2 o_=-d*(1.5-l*l*.5)*.07/vec2(asp,1.); vec3 b_=texture(s,vUv+o_).rgb; c=mix(c,max(b_,c*.9)*(.98+.22*smoothstep(.3,-.9,d.y/R))+.035*smoothstep(.5,.0,length(d/R-vec2(-.3,.4))),smoothstep(1.,.5,l)*.85); } } }
+      float y=dot(c,vec3(.2126,.7152,.0722)); c+=(h12(gl_FragCoord.xy+fract(t)*vec2(311.,173.))-.5)*.01*(1.-y*.6); o=vec4(c,1.); }`, { s: { value: null }, fast: { value: null }, haste: { value: 0 }, wet: { value: 0 }, asp: { value: 1.7 }, t: U.uTime, k: { value: 0.5 } });
   private small!: THREE.WebGLRenderTarget; private hist: THREE.WebGLRenderTarget[] = []; private hi = 0; private n = 0; private fresh = true;
   private vp = new THREE.Matrix4(); private was = new THREE.Matrix4(); private body = new THREE.Matrix4(); private inv = new THREE.Matrix4(); private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private v = new THREE.Vector3(); private e8 = 0; private e9 = 0;
   /** How far off is whatever lies under a point of the picture? The chip answers a few frames later, so that nobody waits for it. */
@@ -242,7 +252,13 @@ export class Post {
     this.mBox.uniforms.s.value = this.small.texture; this.mBox.uniforms.z.value = z; blit(r, this.mBox, this.box); q.lo.value = this.box.textures[0]; q.hi.value = this.box.textures[1];
     q.s.value = this.small.texture; q.z.value = z; q.h.value = this.hist[this.hi ^ 1].texture; q.cut.value = this.fresh ? 1 : 0; this.fresh = false; blit(r, this.mTaa, now);
     e[8] = this.e8; e[9] = this.e9; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-    const u = this.mOut.uniforms; u.s.value = now.texture; u.k.value = 0.88; blit(r, this.mOut, null);
+    const u = this.mOut.uniforms; u.haste.value = this.haste; u.wet.value = this.drops > 0.02 ? this.drops : 0; u.asp.value = now.width / now.height;
+    if (this.haste > 0.01) {
+      if (this.smear[0]?.width !== now.width >> 2) { this.smear.forEach((t) => t.dispose()); this.smear = [0, 1].map(() => new THREE.WebGLRenderTarget(now.width >> 2, now.height >> 2, { depthBuffer: false })); }
+      const a = this.mPlate.uniforms, b = this.mSmear.uniforms, dt = clamp(U.uTime.value - this.at, 1 / 240, 0.1); a.s.value = now.texture; a.z.value = z; a.toHull.value.copy(q.toHull.value); a.px.value.set(1 / now.width, 1 / now.height); blit(r, this.mPlate, this.smear[0]);
+      b.s.value = this.smear[0].texture; b.z.value = z; b.back.value.copy(q.back.value); b.k.value = 0.036 / dt; b.asp.value = u.asp.value; b.how.value = this.haste; blit(r, this.mSmear, this.smear[1]); u.fast.value = this.smear[1].texture;
+    } else { u.haste.value = 0; if (this.smear.length && U.uTime.value - this.at > 0 && this.haste === 0 && ++this.idle > 1800) { this.smear.forEach((t) => t.dispose()); this.smear = []; this.idle = 0; } } if (this.haste > 0) this.idle = 0; this.at = U.uTime.value;
+    u.s.value = now.texture; u.k.value = 0.88; blit(r, this.mOut, null);
     // rain falls too fast to leave anything behind in the last frames, so it goes on top
     const over = this.over.filter((o) => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return this.bank < 0.02; }); if (over.length) { const auto2 = r.autoClear, mask = cam.layers.mask; r.autoClear = false; cam.layers.set(2); for (const o of over) r.render(o, cam); cam.layers.mask = mask; r.autoClear = auto2; }
   }
