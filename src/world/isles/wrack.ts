@@ -137,13 +137,13 @@ export function bursts(sites: { x: number; y: number; z: number; nx: number; nz:
     void main(){ float k,lit;
       if(sheet<.5){ float d=length(m)*2.; if(d>1.) discard; float n=fbm(m*3.+g_.y*37.); k=max(drops(m*mat2(.9,.43,-.43,.9)*(9.+7.*g_.y)+g_.y*53.),drops(m*(17.+5.*g_.y)+g_.y*31.)*.8)*smoothstep(1.,.4,d+(.5-n)*1.3)*smoothstep(0.,.08,g_.x)*smoothstep(1.,.5,g_.x)*.75; lit=.9; }
       else { float s=g_.x, y=m.y, sd=g_.y*41., open=1.+.26*s, X=(m.x-wd*s*s*.3)/open, e=X/(4.4+.5*g_.w), env=max(0.,1.-e*e);
-        float v=(5.4+9.6*sqrt(env)*(.18+1.05*vn(vec2(X*.5+sd,sd))))*g_.z*(1.-.07*g_.w), top=v*s-3.5*s*s, q=max(0.,s-.55), low=v*.86*q-3.5*q*q-.6*step(s,.55), mid=(top+low)*.5, tall=max(top-low,.8), P=(y-low)/tall;
+        float v=(5.4+9.6*sqrt(env)*(.18+1.05*vn(vec2(X*.5+sd,sd))))*g_.z*(1.-.07*g_.w), top=v*s-3.5*s*s, q=max(0.,s-.55), low=v*.86*q-3.5*q*q-.6*exp(-q*3.5), mid=(top+low)*.5, tall=max(top-low,.8), P=(y-low)/tall;
         vec2 u=vec2(X,(y-mid)/(1.+.3*s)); float n1=fbm(u*vec2(.75,.5)+sd), n2=fbm(u*vec2(2.3,1.5)-sd), n3=fbm(u*vec2(7.,4.4)+sd*2.), n=n1*.42+n2*.34+n3*.24, old=clamp(s/3.1,0.,1.);
         float edge=smoothstep(-.16,.22,P+(n2-.5)*.7)*smoothstep(1.12,.72,P+(n2-.5)*.8+(n3-.5)*.35)*smoothstep(0.,.45,env+(n1-.5)*.6), th=mix(.2,.66,pow(old,.8)); k=edge*smoothstep(th,th+mix(.3,.17,old),n)*smoothstep(2.9,1.5,s)*smoothstep(0.,.1,s)*.86;
         // what hangs in the air after it and goes off down the wind, and what runs back down in threads
-        float hang=5.*g_.z+.95*s, fog=fbm(vec2(m.x*.16-wd*s*.34+sd,y*.15-s*.11))*.6+fbm(vec2(m.x*.43-wd*s*.6,y*.4-s*.2)+sd)*.4, puff=exp(-pow((m.x-wd*s*s*.3)/(2.9+.85*s),2.)-pow((y-hang)/(2.5+.95*s),2.)); fog=smoothstep(.36,.78,fog)*puff*smoothstep(.35,1.3,s)*smoothstep(5.2,2.2,s)*.5;
-        float run=smoothstep(.5,.78,fbm(vec2(X*2.6+sd+y*.06,(y+2.4*s*s)*.33))*.55+fbm(vec2(X*7.+sd,(y+2.9*s*s)*.6))*.45)*smoothstep(1.,1.7,s)*smoothstep(3.8,2.2,s)*smoothstep(v*v*.072+1.,v*v*.03,y)*env*.34;
-        k=1.-(1.-k)*(1.-fog)*(1.-run); k*=smoothstep(-.1,1.5,y+(n2-.5)*2.6)*smoothstep(15.6,12.,y)*smoothstep(.5,.36,abs(q_)); lit=.55+.6*n+.2*edge*(1.-old)-.25*smoothstep(.0,.7,(n2-fbm((u+vec2(.35,.6))*vec2(2.3,1.5)-sd))*-2.); }
+        float hang=4.2*g_.z+.6*s, fog=fbm(vec2(m.x*.16-wd*s*.34+sd,y*.15-s*.11))*.6+fbm(vec2(m.x*.43-wd*s*.6,y*.4-s*.2)+sd)*.4, puff=exp(-pow((m.x-wd*s*s*.3)/(2.9+.85*s),2.)-pow((y-hang)/(2.3+.6*s),2.)); fog=smoothstep(.36,.78,fog)*puff*smoothstep(.35,1.3,s)*smoothstep(5.,1.8,s)*.25; /* thin, or the cracks of the rock behind look drawn on it */
+        float run=smoothstep(.5,.78,fbm(vec2(X*2.6+sd+y*.06,(y+2.4*s*s)*.33))*.55+fbm(vec2(X*7.+sd,(y+2.9*s*s)*.6))*.45)*smoothstep(1.,1.7,s)*smoothstep(3.8,2.2,s)*smoothstep(v*v*.072+1.,v*v*.03,y)*env*.26;
+        k=1.-(1.-k)*(1.-fog)*(1.-run); k*=smoothstep(-.3,1.3,y+(n1*.3+n2*.3+n3*.4-.5)*3.)*smoothstep(15.6,10.,y)*smoothstep(.5,.36,abs(q_)); lit=.55+.6*n+.2*edge*(1.-old)-.25*smoothstep(.0,.7,(n2-fbm((u+vec2(.35,.6))*vec2(2.3,1.5)-sd))*-2.); }
       if(k<${ghost ? ".3" : ".004"}) discard; vec3 c=vec3(.88,.93,.96)*(amb*lit+uSunCol*.05); gl_FragColor=vec4(applyAir(c,cameraPosition,vP),k); }`, { order: ghost ? 10 : 9, ghost });
   if (!ghost) me.add(bursts(sites, 1, true)); // the third sheet again, for its depth alone: or the lens would lay the shade of the cracks behind it over solid white water
   return me;
