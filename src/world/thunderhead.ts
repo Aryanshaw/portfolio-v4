@@ -25,6 +25,7 @@ export class Thunderhead {
         float s=max(max(lobe(q,vec2(0.),380.,430.),lobe(q,vec2(-430.,90.),300.,255.)),max(max(lobe(q,vec2(400.,-120.),310.,300.),lobe(q,vec2(150.,360.),290.,345.)),lobe(q,vec2(-190.,-370.),310.,215.)));
         vec2 w=vec2(dot(p.xz,vec2(.9,.44)),dot(p.xz,vec2(-.44,.9))); float far=length((w-vec2(150.,0.))/vec2(1.45,1.)), anv=(26.+34.*smoothstep(620.,0.,far)-abs(p.y-${(TOP - 92).toFixed(1)}-18.*sin(w.x*.006)))*smoothstep(660.,300.,far); s=max(s,min(anv,46.)-smoothstep(200.,650.,far)*34.);
         float r=length(z), roll=26.-length(vec2((r-470.-60.*sin(atan(z.y,z.x)*3.+1.))*.42,p.y-${(BASE + 16).toFixed(1)})); s=max(s,roll);
+        s-=smoothstep(720.,1010.,length(p.xz))*260.+smoothstep(${(TOP - 95).toFixed(1)},${(TOP - 5).toFixed(1)},p.y)*230.; /* it thins out before the place where nobody looks for it any more, or that place shows as an edge */
         if(s<-75.) return 0.; vec3 v=wind_(q,r); v.y+=t*-.9; float b1=n3(v*vec3(.0135,.0165,.0135)), b2=n3(v*vec3(.036,.042,.036)+5.); // heaps, and heaps on the heaps
         s+=(b1-.52)*165.+(.40-abs(b2*2.-1.))*62.; if(fine>0.){ float b3=n3(v*vec3(.10,.115,.10)+11.), b4=n3(v*vec3(.27,.30,.27)); s+=(.45-abs(b3*2.-1.))*24.+(b4-.5)*9.; }
         return clamp(s/26.,0.,1.)*smoothstep(${(BASE - 20).toFixed(1)},${(BASE + 10).toFixed(1)},p.y+(b2-.5)*46.);

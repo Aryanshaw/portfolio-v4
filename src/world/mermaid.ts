@@ -46,6 +46,8 @@ function dress(m: THREE.MeshStandardMaterial, rest: THREE.Matrix4, sea: { value:
 /** Hair and fins go on moving when the bone they hang from has stopped: heavy in the air, and loose in the water, where they also want to rise. */
 const SWAY = `{ float a=color.a; vec3 w=transformed; float under=smoothstep(.10,-.25,w.y-uSea.x-dot(w.xz,uSea.yz)); transformed+=a*mix(.045,.17,under)*vec3(sin(uTime*1.9+w.x*5.+w.y*3.1),.5*sin(uTime*1.5+w.x*4.+w.z*4.),cos(uTime*1.6+w.z*5.+w.y*2.7)); }`;
 
+/** How far out from her middle the first one swims, in metres. */
+const HULL = 17;
 type State = "gone" | "glide" | "ride" | "sink" | "rise" | "gaze" | "dive";
 class Mermaid {
   g = new THREE.Group(); state: State = "gone"; T = 0; next = 0; /** Where her neck is. */ p = new V3(); v = new V3(); h = 0; seed: number; look = new V3();
@@ -109,28 +111,29 @@ export class Mermaids {
   constructor(private low: boolean) {}
   async load() { const src = await model("mermaid"); this.all = Array.from({ length: this.low ? 1 : 2 }, (_, i) => new Mermaid(src, i)); for (const m of this.all) this.g.add(m.g); }
   get cast() { return this.all.map((m) => m.g); }
-  end() { for (const m of this.all) { m.state = "gone"; m.g.visible = false; m.next = 0; } this.seen = null; }
+  /** The first of them, the first time, comes up ahead and lets the ship go by behind her, and the lens goes down to her for it. Where she is, while it lasts. */ star: V | null = null; private bold = true;
+  end() { this.star = null; for (const m of this.all) { m.state = "gone"; m.g.visible = false; m.next = 0; } this.seen = null; }
 
   update(t: number, dt: number, want: boolean, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, calm: boolean, W: Water, bay?: { at: [number, number][]; look: V }) {
-    if (bay) return this.keep(t, dt, waves, calm, W, bay, want); this.seen = null; const p = ship.root.position, tall = cam.aspect < 1, F = cam.getWorldDirection(X.set(0, 0, 0)).setY(0).normalize(), fx = F.x, fz = F.z, c = cam.position, sd = tall ? 1 : (p.x - c.x) * -fz + (p.z - c.z) * fx > 2 ? -1 : 1;
+    if (bay) return this.keep(t, dt, waves, calm, W, bay, want); this.seen = this.star = null; const p = ship.root.position, tall = cam.aspect < 1, F = cam.getWorldDirection(X.set(0, 0, 0)).setY(0).normalize(), fx = F.x, fz = F.z, c = cam.position, sd = tall ? 1 : (p.x - c.x) * -fz + (p.z - c.z) * fx > 2 ? -1 : 1;
     for (let i = 0; i < this.all.length; i++) {
       const m = this.all[i];
       m.T += dt; const T = m.T, s = ship.speed, lane = sd * (tall ? 11 : 5.2 + 4.5 * i), ahead = (tall ? 128 : 62) + (4.2 + i) * s;
       if (m.state === "gone") {
-        m.g.visible = false; if (!want || s > 21) continue; if (m.next === 0) m.next = t + 7 + 13 * i; if (t < m.next) continue; const d = tall ? 60 : 17, x = c.x + fx * d - fz * lane, z = c.z + fz * d + fx * lane; if (waves.ground(x + fx * 60, z + fz * 60) > -6 || waves.ground(x, z) > -6) { m.next = t + 3; continue; }
+        m.g.visible = false; if (!want || s > 21) continue; if (m.next === 0) m.next = t + (this.bold && !i ? 4 : 7) + 13 * i; if (t < m.next) continue; const d = tall ? 60 : this.bold && !i ? 78 : 17, x = c.x + fx * d - fz * lane, z = c.z + fz * d + fx * lane; if (waves.ground(x + fx * 60, z + fz * 60) > -6 || waves.ground(x, z) > -6) { m.next = t + 3; continue; }
         m.place(x, -3.2, z, Math.atan2(ship.fx, ship.fz), false); m.v.set(ship.fx * s, 1.5, ship.fz * s); m.side = Math.sign((x - p.x) * -ship.fz + (z - p.z) * ship.fx) || 1; m.rode = false; m.to("glide"); if (i === this.turnOf) W.say?.("song", 0.5); this.turnOf = (this.turnOf + 1) % this.all.length; continue;
       }
       const dx = m.p.x - c.x, dz = m.p.z - c.z, d = this.posed ? 99 : dx * fx + dz * fz, x = this.posed ? lane : dx * -fz + dz * fx, hx = m.p.x - p.x, hz = m.p.z - p.z, f_ = hx * ship.fx + hz * ship.fz, r_ = hx * -ship.fz + hz * ship.fx, H = waves.height(m.p.x, m.p.z, t);
       if (m.state === "glide") { // past her, a little under the surface, and now and then a shoulder out of it
-        const over = clamp(4.5 + s * 0.3, 3, 9), e = clamp((lane - x) * 0.5, -2.5, 2.5), vx = ship.fx * (s + over) - fz * e, vz = ship.fz * (s + over) + fx * e; m.v.x = damp(m.v.x, vx, 1.4, dt); m.v.z = damp(m.v.z, vz, 1.4, dt); m.deep(H, -0.42 + 0.34 * Math.sin(T * 2.6 + m.seed), 4); m.h = Math.atan2(m.v.x, m.v.z); m.bob = damp(m.bob, 0, 3, dt); m.look.copy(m.p).add(m.v);
-        W.foam(m.p.x - Math.sin(m.h) * 1.4, m.p.z - Math.cos(m.h) * 1.4, 0.5, 0.26 + 0.12 * Math.sin(T * 6)); if (!m.rode && want && d > (tall ? 90 : 17) + 4 * i && s < 19 && !this.posed) { m.rode = true; m.to("ride"); } else if (d > ahead || !want || T > 24 || waves.ground(m.p.x + m.v.x * 2, m.p.z + m.v.z * 2) > -5) m.to("sink");
+        const lead = this.bold && !i && !tall && !this.posed, over = clamp(4.5 + s * 0.3, 3, 9), e = lead ? 0 : clamp((lane - x) * 0.5, -2.5, 2.5), g = lead ? clamp((m.side * HULL - r_) * 0.6, -3, 3) : 0, vx = ship.fx * (s + over) - fz * e - ship.fz * g, vz = ship.fz * (s + over) + fx * e + ship.fx * g; m.v.x = damp(m.v.x, vx, 1.4, dt); m.v.z = damp(m.v.z, vz, 1.4, dt); m.deep(H, -0.42 + 0.34 * Math.sin(T * 2.6 + m.seed), 4); m.h = Math.atan2(m.v.x, m.v.z); m.bob = damp(m.bob, 0, 3, dt); m.look.copy(m.p).add(m.v);
+        W.foam(m.p.x - Math.sin(m.h) * 1.4, m.p.z - Math.cos(m.h) * 1.4, 0.5, 0.26 + 0.12 * Math.sin(T * 6)); if (lead && want) { if (f_ > 40 + 3.1 * s) m.to("sink"); } else if (!m.rode && want && d > (tall ? 90 : 17) + 4 * i && s < 19 && !this.posed) { m.rode = true; m.to("ride"); } else if (d > ahead || !want || T > 24 || waves.ground(m.p.x + m.v.x * 2, m.p.z + m.v.z * 2) > -5) m.to("sink");
       } else if (m.state === "ride") { // beside her for a while, head and shoulders out, looking up at the lit windows
         const e = clamp((lane - x) * 0.5, -2, 2), g = this.posed ? 0 : clamp(((tall ? 90 : 18) + 4 * i + 1.5 * Math.sin(T * 0.7) - d) * 0.5, -3, 3), vx = ship.fx * (s + g) - fz * e, vz = ship.fz * (s + g) + fx * e; m.v.x = damp(m.v.x, vx, 1.8, dt); m.v.z = damp(m.v.z, vz, 1.8, dt); m.deep(H, 0.27 + 0.07 * Math.sin(T * 1.9 + m.seed), 4); m.h = Math.atan2(m.v.x, m.v.z); m.bob = damp(m.bob, 0, 3, dt); m.look.set(p.x - ship.fx * 6, 7, p.z - ship.fz * 6);
         if (T > (calm ? 14 : 12) + 2 * i || !want || s > 20 || waves.ground(m.p.x + m.v.x * 2, m.p.z + m.v.z * 2) > -5) m.to("glide");
       } else if (m.state === "sink") { // down out of sight, to come up straight
         const k = Math.exp(-1.5 * dt); m.v.x *= k; m.v.z *= k; m.deep(H, -3.0, 1.9); if (T > 1.0 && m.p.y < H - 2.2) { if (!want) { m.state = "gone"; m.next = 0; continue; } m.to("rise"); }
       } else if (m.state === "rise") { m.v.x = damp(m.v.x, 0, 3, dt); m.v.z = damp(m.v.z, 0, 3, dt); const o = H + 0.30 - m.p.y; m.v.y = damp(m.v.y, clamp(o * 1.7, 0.1, 2.1), 3.5, dt); this.face(m, ship, dt); if (o < 0.06) { m.v.set(0, 0, 0); m.to("gaze"); } }
-      else if (m.state === "gaze") { m.v.set(0, 0, 0); this.face(m, ship, dt); m.bob = damp(m.bob, H + 0.30 + 0.035 * Math.sin(t * 1.1 + m.seed) - m.p.y, 2.6, dt); if ((f_ > -12 && f_ < 34 && Math.abs(r_) < 12) || d < (tall ? 56 : 18) + 5 * i + 1.7 * s || T > 26 || !want) { m.settle(); m.to("dive"); } }
+      else if (m.state === "gaze") { const lead = this.bold && !i && !tall && !this.posed; if (lead && f_ < 26 + 3.4 * s) this.star = m.p; m.v.set(0, 0, 0); this.face(m, ship, dt); m.bob = damp(m.bob, H + 0.30 + 0.035 * Math.sin(t * 1.1 + m.seed) - m.p.y, 2.6, dt); if (lead) { if (f_ < -20 - 1.2 * s || T > 34 || !want) { this.bold = false; m.settle(); m.to("dive"); } } else if ((f_ > -12 && f_ < 34 && Math.abs(r_) < 12) || d < (tall ? 56 : 18) + 5 * i + 1.7 * s || T > 26 || !want) { m.settle(); m.to("dive"); } }
       else if (m.state === "dive") { // forward and over, and the rest of her follows by the same road
         const v = 1.45 + 1.25 * smooth(T, 0.2, 1.2), a = Math.PI / 2 - (Math.PI / 2 + 1.35) * smooth(T, 0, 0.98); m.bob = damp(m.bob, -0.5, 2.6, dt); m.v.set(Math.sin(m.h) * Math.cos(a) * v, Math.sin(a) * v, Math.cos(m.h) * Math.cos(a) * v); m.look.copy(m.p).add(m.v); if (m.p.y < H - 4.4) { m.state = "gone"; m.g.visible = false; m.next = t + (calm ? 22 : 12) + 9 * Math.abs(Math.sin(t)); continue; } }
       if (Math.abs(f_) > 30) m.side = Math.sign(r_) || 1; else { const w = 8.5 * (1 - smooth(Math.abs(f_), 20, 30)), k = m.side * w - r_; if (r_ * m.side < w) m.nudge(-ship.fz * k, ship.fx * k); } // the ship's own wash carries her aside, however hard the helm is over

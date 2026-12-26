@@ -49,7 +49,7 @@ export class Folk {
     };
   }
   async load() { await this.pod.load(); await this.maids.load(); }
-  /** One of the women, while she is up and looking. */ get woman() { return this.maids.seen; }
+  /** One of the women, while she is up and looking. */ get woman() { return this.maids.seen; } /** The one the lens should go down to, the first time. */ get star() { return this.maids.star; }
   /** Everything of theirs, for showing once to the graphics chip before anyone sees it. */
   get cast(): THREE.Object3D[] { return [this.spume.mesh, this.pod.g, ...this.maids.cast]; }
 
