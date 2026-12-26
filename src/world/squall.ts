@@ -52,8 +52,8 @@ export class Squall {
     // further off, rain is not drops but curtains; and along the foot of them the wind tears the tops off the waves
     const v = new THREE.CylinderGeometry(88, 88, 96, 40, 1, true); v.translate(0, 34, 0);
     this.veil = new THREE.Mesh(v, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, side: THREE.BackSide, uniforms: { ...U, k: { value: 0 } }, vertexShader: "varying vec3 vP; varying vec2 q; void main(){ q=uv; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }",
-      fragmentShader: `uniform float uTime,k; varying vec3 vP; varying vec2 q; ${NOISE}${SKY}${FOG} void main(){ float u=q.x*32., h=vP.y, t=uTime; vec2 p=vec2(u-h*.011,h*.012); float veil=smoothstep(80.,30.,h)*smoothstep(.5,9.,h), thread=.5; if(veil>0.) veil*=smoothstep(.40,.72,fbm(vec2(p.x*.7+t*.05,p.y*.35))); if(veil>0.){ thread=fbm(vec2(p.x*20.,h*.03+t*1.5))*.6+fbm(vec2(p.x*44.,h*.05+t*2.4))*.4; veil*=.42+.55*smoothstep(.25,.80,thread); }
-          float drift=0.; if(h<15.) drift=smoothstep(.46,.78,fbm(vec2(u*2.-t*.42,h*.16+.2*sin(u*3.+t))) *.65+fbm(vec2(u*7.-t*1.1,h*.5))*.35)*exp(-max(h,0.)*.27)*smoothstep(-1.5,1.5,h); float a=(veil*.46+drift*.6)*k; if(a<.003) discard; vec3 c=airColor(normalize(vP-cameraPosition)); gl_FragColor=vec4(mix(c*(.74+.30*thread),sky(vec3(0.,1.,0.),7.)*.9,clamp(drift*1.5,0.,1.)),a); }` }));
+      fragmentShader: `uniform float uTime,k; varying vec3 vP; varying vec2 q; ${NOISE}${SKY}${FOG} void main(){ float u=q.x*32., h=vP.y, t=uTime; vec2 p=vec2(u-h*.026,h*.012); float veil=smoothstep(80.,30.,h)*smoothstep(.5,9.,h), thread=.5; if(veil>0.) veil*=smoothstep(.34,.80,fbm(vec2(p.x*.6+t*.05,p.y*.9+t*.03))); if(veil>0.){ thread=fbm(vec2(p.x*13.,h*.05+t*1.5))*.5+fbm(vec2(p.x*41.,h*.09+t*2.4))*.5; veil*=.74+.26*smoothstep(.25,.80,thread); }
+          float drift=0.; if(h<15.) drift=smoothstep(.46,.78,fbm(vec2(u*2.-t*.42,h*.16+.2*sin(u*3.+t))) *.65+fbm(vec2(u*7.-t*1.1,h*.5))*.35)*exp(-max(h,0.)*.27)*smoothstep(-1.5,1.5,h); float a=(veil*.34+drift*.6)*k; if(a<.003) discard; vec3 c=airColor(normalize(vP-cameraPosition)); gl_FragColor=vec4(mix(c*(.86+.16*thread),sky(vec3(0.,1.,0.),7.)*.9,clamp(drift*1.5,0.,1.)),a); }` }));
     this.veil.frustumCulled = false; this.veil.renderOrder = 5; this.veil.visible = false; this.root.add(this.veil);
     // one stroke of lightning, with its branches; turned and mirrored so it is never the same twice running
     const P: number[] = [], K: number[] = [], h = (i: number) => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s) - 0.5; }; let id = 0;
@@ -65,7 +65,7 @@ export class Squall {
   update(t: number, dt: number, ship: Ship, cam: THREE.PerspectiveCamera, sailing: boolean, calm: boolean, thunder?: (near: number) => void) {
     // it walks slowly round the middle of the sea; once it has hold of a ship it leans after her, but never as far as an island
     const p = ship.root.position, a = 1.9 + t * 0.0045, hunting = /kraken|raiders|giant|escape/.test(omen.act), D = this.drift; this.at.set(Math.sin(a) * 470, 0, -Math.cos(a) * 470);
-    { let x = 0, z = 0; if (sailing && hunting) { x = p.x - this.at.x; z = p.z - this.at.z; const X = this.at.x + x, Z = this.at.z + z, R = Math.hypot(X, Z), q = R > 520 ? 520 / R : 1; x = X * q - this.at.x; z = Z * q - this.at.z; } const dx = x - D.x, dz = z - D.y, l = Math.hypot(dx, dz), v = Math.min(l, (omen.act === "escape" ? 12 : hunting ? 24 : 5) * dt); if (l > 0.01) { D.x += (dx / l) * v; D.y += (dz / l) * v; } this.at.x += D.x; this.at.z += D.y; }
+    { let x = 0, z = 0; if (sailing && hunting) { x = p.x - this.at.x; z = p.z - this.at.z; const X = this.at.x + x, Z = this.at.z + z, R = Math.hypot(X, Z), q = R > 520 ? 520 / R : 1; x = X * q - this.at.x; z = Z * q - this.at.z; } const dx = x - D.x, dz = z - D.y, l = Math.hypot(dx, dz), v = Math.min(l, (omen.act === "escape" ? 12 : hunting ? Math.max(24, ship.speed) : 5) * dt); if (l > 0.01) { D.x += (dx / l) * v; D.y += (dz / l) * v; } this.at.x += D.x; this.at.z += D.y; }
     const near = Math.hypot(p.x - this.at.x, p.z - this.at.z); omen.open = omen.act === "clear" ? Math.min(1, omen.open + dt / 8) : near > 620 || !sailing ? 0 : omen.open; const shut = 1 - omen.open * omen.open * (3 - 2 * omen.open); this.storm = sailing ? (1 - smooth(near, 185, 430)) * shut : 0; this.boat.value.set(p.x, p.z, ship.fx, ship.fz);
     omen.gloom = sailing ? (1 - smooth(near, 215, 560)) * shut : 0;
     { const c = Math.hypot(cam.position.x - this.at.x, cam.position.z - this.at.z); this.wallK.value = damp(this.wallK.value, sailing ? shut * (1 - smooth(c, 1500, 1800)) * smooth(c, 215, 400) : 0, 1.2, dt); this.wall.visible = this.wallK.value > 0.01; this.wall.position.set(this.at.x, -3, this.at.z); }
@@ -84,6 +84,8 @@ export class Squall {
     this.lightning(t, cam, calm, thunder);
     if (this.wall.visible && this.storm < 0.1 && !calm && t > this.next) { this.next = t + 2.5 + Math.random() * 6; if (t - this.lit > 0.4) { this.lit = t; this.spark.set((Math.random() - 0.5) * 420, 60 + Math.random() * 190, 0); } } this.spark.z = calm || this.storm >= 0.1 ? 0 : 1.5 * Math.min(1, (t - this.lit) / 0.04) * Math.exp(-(t - this.lit) * 4.5);
   }
+  /** The story has a stroke of its own just now: these wait, so that there are still never more than three in a second. */
+  hush(t: number) { this.due.length = 0; this.next = Math.max(this.next, t + 1.5); }
   /**
    * Strokes come in runs: most stay in the cloud, some fall far off, a few fall close and light one side of everything. However many are due, two flashes are
    * never less than 0.36 s apart, so there are never more than three in a second; and there are none for someone who asked for calm.

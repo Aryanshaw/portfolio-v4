@@ -88,7 +88,7 @@ export class Sound {
   private sting(q: Cue, was: Cue | null) {
     const at = (s: number, f: () => void) => setTimeout(() => { if (this.on && this.score?.now === q) f(); }, s * 1000);
     if (q === "gathering") { this.drum(0.35); at(0.62, () => this.drum(0.5)); } else if (q === "kraken") { this.drum(1); at(0.24, () => this.drum(0.7)); at(0.5, () => this.drum(1)); }
-    else if (q === "raiders") { this.horn(); for (const [s, v] of [[0.9, 0.6], [1.15, 0.6], [1.4, 1]]) at(s, () => this.drum(v)); } else if (q === "giant") { this.beats = 0; this.beat = this.ctx!.currentTime + 5; } else if (q === "escape") { this.drum(1); at(0.3, () => this.drum(1)); } else if (q === "clear" && was) this.duck(1, 0);
+    else if (q === "raiders") { for (const [s, v] of [[0.9, 0.6], [1.15, 0.6], [1.4, 1]]) at(s, () => this.drum(v)); } else if (q === "giant") { this.beats = 0; this.beat = this.ctx!.currentTime + 5; } else if (q === "escape") { this.drum(1); at(0.3, () => this.drum(1)); } else if (q === "clear" && was) this.duck(1, 0);
   }
 
   // ---- things that happen

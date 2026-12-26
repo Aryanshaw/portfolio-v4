@@ -31,12 +31,10 @@ import { halo } from "./isles/common";
 const BUILD: Record<IsleId, (l: Land) => Promise<Isle>> = { lagoon, fort, graves, forge, pages, harbour, yard, films };
 export type Mode = "title" | "sail" | "voyage" | "isle" | "letter";
 /** What the story of the storm may ask of the camera and the sea. Any of it may be missing. */
-type Tale = Partial<{ threat: THREE.Vector3 | null; shake: number; swell: { x: number; z: number; r: number; h: number; t: number }[]; way: THREE.Vector3 | null }>;
 export type State = { mode: Mode; isle: IsleId | null; item: number; near: IsleId | null };
 /** Something with a place on screen: a pin to click. */
 export type Pin = { id: string; x: number; y: number; on: boolean; far: number };
 
-const NONE: { x: number; z: number; r: number; h: number; t: number }[] = [];
 /** Never less than either, and no corner where one takes over from the other. */
 const above = (a: number, b: number, k: number) => 0.5 * (a + b + Math.sqrt((a - b) ** 2 + k * k));
 /** Where the hull is felt: along the keel, and out to each bilge. */
@@ -79,7 +77,7 @@ export class World {
     this.sky = new Sky(this.r, this.scene, hi);
     this.ocean = new Ocean(this.r, hi ? { n: 256, ang: 240, step: 0.032, wide: 4.6, reflScale: 0.36 } : { n: 128, ang: 190, step: 0.042, wide: 7, reflScale: 0.3 });
     this.post = new Post(this.r, 0, hi, this.ocean);
-    this.scene.add(this.ocean.mesh, this.ship.root, this.bottle.root, this.wild.root); this.wild.thunder = (near) => this.sound.thunder(near > 0.55); this.ocean.stir = this.wild.stir;
+    this.scene.add(this.ocean.mesh, this.ship.root, this.bottle.root, this.wild.root); this.wild.thunder = (near) => this.sound.thunder(near > 0.55); this.wild.cry = (what, loud) => this.voice(what, loud); this.ocean.stir = this.wild.stir;
     this.ocean.u.uBot.value = this.bottle.lie; this.lights = new Lights(this.scene, hi ? 5 : 3); this.hands = new Hands(this, halo(0xffa552, 1, 0.9));
     this.ocean.u.uLand.value = this.land.depth;
     this.land.sea = (id, x, z) => { const i = isle(id); return this.ocean.waves.height(i.x + x, i.z + z); };
@@ -362,10 +360,10 @@ export class World {
       const b = this.bottle.root.position; if (narrow > 1) { wantP.set(b.x + 0.9, b.y + 0.95, b.z + 3.9); wantL.set(b.x, b.y - 0.1, b.z); } else { wantP.set(b.x + 0.8, b.y + 0.52, b.z + 2.1); wantL.set(b.x + 0.7, b.y + 0.14, b.z); } n.fov = damp(n.fov, 40, 2, dt); n.dof = 1.5; stiff = T < 0.1 ? 1e3 : 5;
       n.p.lerp(wantP, 1 - Math.exp(-stiff * dt)); n.l.lerp(wantL, 1 - Math.exp(-stiff * dt)); this.cam.position.copy(n.p); this.cam.position.y = Math.max(n.p.y, this.ocean.waves.height(n.p.x, n.p.z) + 0.4); this.cam.lookAt(n.l); this.finishCam(); return;
     } else if (m === "sail") {
-      if (!this.gaze.held) this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-(this.gaze.held ? 14 : 5) * dt); const over = this.back > 8.2 && !!this.tale.threat && this.run > 0.35; if (Math.abs(this.steer) + this.keys.size > 0 && !this.wild.look && !over) this.yaw = damp(this.yaw, 0, 0.7, dt);
+      if (!this.gaze.held) this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-(this.gaze.held ? 14 : 5) * dt); const over = this.back > 8.2 && !!this.wild.threat && this.run > 0.35; if ((Math.abs(this.steer) + this.keys.size > 0 || (this.wild.act === "clear" && !this.gaze.held)) && !this.wild.look && !over) this.yaw = damp(this.yaw, 0, 0.7, dt);
       const L = over ? null : this.wild.look; if (L && Math.abs(this.yawV) < 0.004) { const q = turn(s.heading, Math.atan2(L.x - p.x, -(L.z - p.z))); this.yaw = damp(this.yaw, clamp(q - Math.sign(q) * (this.cam.aspect < 1 ? 0.4 : 0.8), -1.7, 1.7), 1.1, dt); } // turn to look, keeping our own masts out of the way
-      const R = (this.run = damp(this.run, ease(s.rush), 2.2, dt)), wild = this.ocean.waves.gale.value, foe = this.tale.threat; this.lift = damp(this.lift, (p.y + 1.75) * 0.8 * Math.min(1, wild * 2 + R), 1.7, dt); // in a great sea the lens rides up and down with her, a little late
-      if (foe && R > 0.35 && !this.gaze.held && !this.steer && Math.abs(s.rudder) < 0.5) { const was = this.back; this.back = (this.back + dt) % 11.6; if (this.back > 8.2) { let q = turn(s.heading, Math.atan2(foe.x - p.x, -(foe.z - p.z))); if (was <= 8.2) this.flank = Math.sign(q) || 1; if (q * this.flank < -1.6) q += this.flank * Math.PI * 2; /* dead astern is as near by one side as by the other: keep to the one we began with */ this.swing = damp(this.swing, 3.6, 2.4, dt); this.yaw = damp(this.yaw, q - this.flank * 0.55, this.swing, dt); } else { this.swing = this.back < 0.1 ? 0 : damp(this.swing, 2.4, 1.6, dt); if (this.back < 4) this.yaw = damp(this.yaw, 0, this.swing, dt); } } else this.back = 4; // a look over the stern now and then
+      const R = (this.run = damp(this.run, ease(s.rush), 2.2, dt)), wild = this.ocean.waves.gale.value, foe = this.wild.threat; this.lift = damp(this.lift, (p.y + 1.75) * 0.8 * Math.min(1, wild * 2 + R), 1.7, dt); // in a great sea the lens rides up and down with her, a little late
+      if (foe && R > 0.35 && !this.gaze.held && !this.steer && Math.abs(s.rudder) < 0.5) { const was = this.back; this.back = (this.back + dt) % 11.6; if (this.back > 8.2) { let q = turn(s.heading, Math.atan2(foe.x - p.x, -(foe.z - p.z))); if (was <= 8.2) this.flank = Math.sign(q) || 1; if (q * this.flank < -1.6) q += this.flank * Math.PI * 2; /* dead astern is as near by one side as by the other: keep to the one we began with */ this.swing = damp(this.swing, 3.6, 2.4, dt); this.yaw = damp(this.yaw, q + this.flank * 0.6, this.swing, dt); /* she has one side of the picture, and what follows her the other */ } else { this.swing = this.back < 0.1 ? 0 : damp(this.swing, 2.4, 1.6, dt); if (this.back < 4) this.yaw = damp(this.yaw, 0, this.swing, dt); } } else this.back = 4; // a look over the stern now and then
       const lean = 0.3 * R * (1 - Math.min(1, Math.abs(this.yaw))), a = s.heading + this.yaw + Math.PI - lean, d = lerp(58, 45, R * (1 - 0.8 * Math.min(1, Math.abs(this.yaw)))) * narrow * (this.zoom = damp(this.zoom, this.reach, 5, dt)), t = lerp(this.pitch, this.pitch * 0.42 + 0.012, R), c = Math.cos(t); wantP.set(p.x + Math.sin(a) * d * c, lerp(5, 3.4, R) + Math.sin(t) * d + this.lift, p.z - Math.cos(a) * d * c); wantL.set(p.x + s.fx * lerp(16, 30, R), lerp(11, 9.5, R) + this.lift * 0.92, p.z + s.fz * lerp(16, 30, R)); if (narrow === 1) { const o = d * lerp(0.27, 0.16, R); this.tr.set(-Math.cos(a) * o, 0, -Math.sin(a) * o); wantP.add(this.tr); wantL.add(this.tr); } /* she keeps to the left, or her own sails would hide where she is going */ n.fov = damp(n.fov, 46 + s.speed * 0.3 + 9 * R, 1.5, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 3;
     } else if (m === "voyage" && this.held_) { this.cam.position.copy(n.p); this.cam.lookAt(n.l); this.finishCam(); return; // the fog comes to where we stand
     } else if (m === "voyage") { // two set-ups: close along the hull, then wide off the bow
@@ -398,7 +396,7 @@ export class World {
       this.dry = this.dry === null ? y - n.p.y : damp(this.dry, y - n.p.y, 5, dt); this.cam.position.y = Math.max(n.p.y + this.dry, W.height(this.cam.position.x, this.cam.position.z) + 1);
     } else { this.dry = null; this.cam.position.y = Math.max(this.cam.position.y, W.height(this.cam.position.x, this.cam.position.z) + 1.5); }
     if (!this.calm) this.cam.position.y += Math.sin(this.t * 0.7) * 0.12;
-    this.jolt[0] = damp(this.jolt[0], s.slam, 11, dt); this.jolt[1] = damp(this.jolt[1], clamp(this.tale.shake ?? 0, 0, 1), 16, dt); // a blow comes in over a few frames, or it looks like a dropped one
+    this.jolt[0] = damp(this.jolt[0], s.slam, 11, dt); this.jolt[1] = damp(this.jolt[1], clamp(this.wild.shake, 0, 1), 16, dt); // a blow comes in over a few frames, or it looks like a dropped one
     this.cam.lookAt(n.l); if (!this.calm) { const q = this.t, j = 0.0035 * this.run * clamp(s.speed / 30, 0, 1.4) + 0.008 * this.jolt[0] + 0.022 * this.jolt[1]; this.cam.rotateZ(Math.sin(q * 0.5) * 0.006 + s.rudder * (0.012 + 0.075 * this.run) + s.tilt * 0.22 * Math.max(this.run, rough * 0.6)); if (j > 1e-4) { this.cam.rotateX(j * (Math.sin(q * 9.1) * 0.6 + Math.sin(q * 14.3 + 1) * 0.4)); this.cam.rotateY(j * (Math.sin(q * 7.7 + 2) * 0.6 + Math.sin(q * 12.9) * 0.4)); this.cam.rotateZ(j * 0.8 * Math.sin(q * 6.3 + 4)); } }
     this.finishCam();
   }
@@ -453,7 +451,7 @@ export class World {
     this.scene.environmentIntensity = 1 + U.uFlash.value * 3; // lightning lights the stone as well as the air
     { // the bottle drifts across the opening shot, and round again
       const b = this.bottle, q = b.root.position; if (this.state.mode === "title") { const v = this.tl.copy(q).project(this.cam); if (v.z > 1 || Math.abs(v.x) > 1.35 || Math.hypot(q.x - this.cam.position.x, q.z - this.cam.position.z) > 90) { const p = s.root.position; q.set(p.x + 8 + s.fx * 9, 0, p.z + 41 + s.fz * 9); } } b.root.visible = this.state.mode !== "isle"; if (b.root.visible) b.update(this.t, o.waves); else b.lie.setX(1e6); }
-    omen.act = this.wild.act; omen.danger = this.wild.danger; this.ocean.waves.throws = this.tale.swell ?? NONE;
+    omen.act = this.wild.act; omen.danger = this.wild.danger; this.ocean.waves.throws = this.wild.swell;
     if (!h) this.wild.update(this.t, dt, s, o.waves, this.cam, this.state.mode, this.state.isle, this.calm);
     const inIsle = this.state.mode === "isle" && !h, f = this.fv;
     if (inIsle || h) f.copy(this.cam.position).lerp(h ? this.tl.set(...h.l) : this.now.l, 0.75); else f.copy(s.root.position);
@@ -467,11 +465,10 @@ export class World {
     this.fade = damp(this.fade, this.fadeTo, this.fadeRate, dt); if (Math.abs(this.fade - this.fadeTo) < 0.004) this.fade = this.fadeTo;
     this.mist = damp(this.mist, this.mistTo, 0.9, dt); if (this.turning) this.skyK = Math.min(1, this.skyK + dt / 3.4 * clamp(this.mist * 2.4 - 0.3, 0, 1));
     this.post.bank = 1 - (1 - Math.max(this.mist, this.veil)) * (1 - ease(clamp(1 - this.fade, 0, 1)));
-    this.post.haste = this.calm || h ? 0 : clamp(this.run * clamp((s.speed - 14) / 24, 0, 1) + 0.35 * clamp(this.tale.shake ?? 0, 0, 1), 0, 1); this.post.drops = this.state.mode === "sail" && !h ? damp(this.post.drops, this.wild.storm * clamp(0.45 + (s.rush > 0.3 ? clamp(s.dip * 0.16, 0, 0.5) : 0), 0, 1), 0.5, dt) : 0; this.post.calm = this.calm; this.sound.update(m, s.speed, this.t, this);
+    this.post.haste = this.calm || h ? 0 : clamp(this.run * clamp((s.speed - 14) / 24, 0, 1) + 0.35 * clamp(this.wild.shake, 0, 1), 0, 1); this.post.drops = this.state.mode === "sail" && !h ? damp(this.post.drops, this.wild.storm * clamp(0.45 + (s.rush > 0.3 ? clamp(s.dip * 0.16, 0, 0.5) : 0), 0, 1), 0.5, dt) : 0; this.post.calm = this.calm; this.sound.update(m, s.speed, this.t, this);
     this.pins();
   }
   private bolt = false;
-  private get tale() { return this.wild as Tale; }
 
   private pins() {
     if (!this.onPins) return;
@@ -550,6 +547,8 @@ export class World {
     this.raf = requestAnimationFrame(f);
   }
 
+  /** What the storm's creatures are heard to do. */
+  private voice(what: string, loud: number) { const s = this.sound; if (what === "kraken" || what === "giant") s.roar(what, loud); else if (what === "crash") s.crash(loud); else if (what === "boom") s.boom(loud < 0.5); else if (what === "hit") s.hit(); else s.horn(); }
   dispose() { this.dead = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.sound.dispose(); this.r.dispose(); }
 }
 
