@@ -371,7 +371,7 @@ export class World {
       { // once, on a quiet night, the lens comes down to the water beside someone who is looking up at the ship
         const st = this.wild.folk.star, on = !!st && !this.gaze.held && !this.calm; if (st) this.muse.copy(st); this.nigh = clamp(this.nigh + (on ? dt / 4 : -dt / 3.2), 0, 1); const k = ease(this.nigh);
         if (k > 0) { const M = this.muse, ox = M.x - p.x, oz = M.z - p.z, r = Math.sign(ox * -s.fz + oz * s.fx) || 1, a = Math.atan2(ox, oz) + r * 1.0, rx = Math.sin(a), rz = Math.cos(a), H = this.ocean.waves.height(M.x, M.z), up = 1.15 * ease(clamp((8 - (ox * s.fx + oz * s.fz)) / 26, 0, 1)); /* her wake is on its way, and it stands as high as a man */ // across from the ship and a little round, so that she is seen from the side and the ship goes by beyond her
-          this.tr.set(M.x + rx * 3.2, H + 0.85 + up, M.z + rz * 3.2); wantP.lerp(this.tr, k); { const q = 1.15 / Math.max(1, Math.hypot(ox, oz)); this.tr.set(M.x - ox * q, H + 0.62 - up * 0.12, M.z - oz * q); } wantL.lerp(this.tr, k); n.fov = lerp(n.fov, 42, Math.min(1, k * 1.5)); n.dof = 0.4 * k; stiff = lerp(3, 16, k); }
+          this.tr.set(M.x + rx * 3.2, H + 0.85 + up, M.z + rz * 3.2); wantP.lerp(this.tr, k); { const q = 1.15 / Math.max(1, Math.hypot(ox, oz)); this.tr.set(M.x - ox * q, H + 0.64 + up * 0.26, M.z - oz * q); } wantL.lerp(this.tr, k); n.fov = lerp(n.fov, 42, Math.min(1, k * 1.5)); n.dof = 0.4 * k; stiff = lerp(3, 16, k); }
       }
     } else if (m === "voyage" && this.held_) { this.cam.position.copy(n.p); this.cam.lookAt(n.l); this.finishCam(); return; // the fog comes to where we stand
     } else if (m === "voyage") { // two set-ups: close along the hull, then wide off the bow
