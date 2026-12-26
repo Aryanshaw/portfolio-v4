@@ -74,7 +74,7 @@ export async function fort(land: Land): Promise<Isle> {
     id: "fort", group: g, items, arrive: { p: [-30, 8, 148], l: [5, 25.5, 56], fov: 42 }, moor: { x: 26, z: 168, heading: -0.35 },
     update(t, dt) {
       torches.forEach((l) => l.userData.flicker(t)); fires.forEach((f, i) => { const k = 0.93 + 0.07 * Math.sin(t * 3.9 + i * 2) * Math.sin(t * 2.3 + i); f.l.intensity = f.p * k; f.h.material.opacity = k; });
-      const wet = me.near ?? 0; rain.visible = wet > 0.02; rain.amount.value = wet; surf.visible = wet > 0.3 && !me.still; // the storm stays over its own water
+      const wet = Math.max(0, ((me.near ?? 0) - 0.4) / 0.6); rain.visible = wet > 0.02; rain.amount.value = wet; surf.visible = wet > 0.3 && !me.still; // the storm stays over its own water
       if (t > next) { flash = 1; struck = t; next = t + 5 + Math.random() * 9; }
       flash = damp(flash, 0, 3.4, dt); const since = t - struck, echo = Math.max(0, 1 - Math.abs(since - 0.34) * 9) * 0.45; // one stroke, one soft echo
       U.uFlash.value = me.still ? 0 : (flash * Math.min(1, since * 24) + echo) * 1.25 * (me.near ?? 0);
