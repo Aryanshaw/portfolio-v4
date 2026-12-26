@@ -169,7 +169,7 @@ export class Ocean {
 
           // the sun, off every facet in the pixel that happens to face it
           vec3 H=normalize(L+V); vec2 hs=-H.xz/max(H.y,.05), d=hs-S; float dv=dot(d,vh), ds=dot(d,vs), qv=sv*sv+mix(.055,.010,uGale)*uCover, qs=ss*ss+mix(.055,.010,uGale)*uCover /* a bright patch of cloud is as wide as it is, so it leaves a sheen, not sparks */, pdf=exp(-.5*min(60.,dv*dv/qv+ds*ds/qs))/(6.2832*sqrt(qv*qs));
-          float FH=.02+.98*pow(1.-max(dot(H,V),0.),5.), hy=H.y*H.y; vec3 spec=uSunCol*FH*min(pdf/(4.*max(.14,NV)*hy*hy),420.)*.21*smoothstep(-.02,.04,L.y)*open*mix(1.,mix(.3,1.5,uGale),uCover); // behind a lid of cloud there is a bright patch, not a sun
+          float FH=.02+.98*pow(1.-max(dot(H,V),0.),5.), hy=H.y*H.y; vec3 spec=uSunCol*FH*min(pdf/(4.*max(.14,NV)*hy*hy),420.)*.21*smoothstep(-.02,.04,L.y)*open*mix(1.,mix(.3,.95,uGale),uCover); // behind a lid of cloud there is a bright patch, not a sun
 
           float NL=max(dot(N,L),0.), crest=clamp(vH/uHs+.42,0.,1.5), back=pow(max(dot(L,-V),0.),3.);
           float thin=smoothstep(.05,.55,-dot(S,vh)*.0+length(S))*crest; // steep and high: little water between us and the light
