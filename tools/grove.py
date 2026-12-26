@@ -1,5 +1,5 @@
 # The lagoon's own plants: fig, acacia, sea almond, scrub, hanging vines. blender -b -P tools/grove.py -- out.glb
-import bpy,bmesh,sys,math,random,os
+import bpy,bmesh,sys,math,random,os;sys.dont_write_bytecode=True
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 from wood import Wood,bend,runs

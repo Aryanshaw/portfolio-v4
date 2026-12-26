@@ -1,5 +1,5 @@
 # Broadleaf jungle trees and bushes, every leaf a real (big) leaf. blender -b -P tools/tree.py -- out.glb
-import bpy,bmesh,sys,math,random,os
+import bpy,bmesh,sys,math,random,os;sys.dont_write_bytecode=True
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 from wood import Wood,bend,runs
