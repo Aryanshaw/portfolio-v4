@@ -151,19 +151,19 @@ export class World {
   /** Cast off: cut to open water, then arrive. */
   async go(id: IsleId, item = -1, quick = false) {
     if (this.state.isle === id && this.state.mode === "isle") return this.show(item);
-    const trip = ++this.trip, was = this.state.mode;
+    const trip = ++this.trip, was = this.state.mode === "voyage" && this.held_ ? "isle" : this.state.mode;
     this.set({ mode: "voyage", isle: id, item: -1, near: null });
-    const sky = this.sky.settled; this.skyFrom = sky ?? this.sky.mostly; this.skyTo = isle(id).mood; this.skyK = 0; this.skyHold = !sky; // the weather turns inside the fog, never in plain sight; caught between two, it holds still until the bank has closed
+    const sky = this.sky.settled; this.skyFrom = sky ?? this.sky.mostly; this.skyTo = isle(id).mood; this.skyK = 0; this.skyHold = !sky; this.held_ = was === "isle"; // the weather turns inside the fog, never in plain sight; caught between two, it holds still until the bank has closed
     const ready = this.loadIsle(id), wait = (s: number) => Promise.race([new Promise<void>((r) => setTimeout(r, s * 1000)), new Promise<void>((r) => (this.skipTo = r))]);
-    const shut = async (rate: number) => { this.fadeTo = 0; this.fadeRate = quick || this.calm ? 9 : rate; while (this.fade > 0.05 && trip === this.trip && !this.dead) await new Promise((r) => setTimeout(r, 30)); };
-    if (was === "isle" || was === "letter" || !sky) { await shut(3.4); if (trip !== this.trip) return; this.skyHold = false; if (sky || was === "isle") this.seaRoad(id); this.mist = 0.6; this.fadeTo = 1; this.fadeRate = 2.2; }
+    const shut = async (rate: number) => { this.fadeTo = 0; this.fadeRate = quick || this.calm ? 9 : rate; while (this.fade > 0.05 && trip === this.trip && !this.dead) { if (this.fade < 0.2) this.fadeRate = Math.max(this.fadeRate, 7); await new Promise((r) => setTimeout(r, 15)); } }; // the last of it goes quickly: by then there is nothing left to see
+    if (was === "isle" || was === "letter" || !sky) { await shut(3.4); if (trip !== this.trip) return; this.skyHold = this.held_ = false; if (sky || was === "isle") this.seaRoad(id); this.mist = 0.56; this.fadeTo = 1; this.fadeRate = 2.8; }
     this.mistTo = 0.45; this.turning = true;
     if (!this.calm && !quick) await wait(was === "title" ? 4.4 : 3.6);
     await ready;
     if (trip !== this.trip) return;
-    await shut(3); // the bank closes over her, and stays shut until the island is there and its weather has settled
+    await shut(3.4); // the bank closes over her, and stays shut until the island is there and its weather has settled
     if (trip !== this.trip) return;
-    this.skyK = 1; this.turning = false; this.mist = this.mistTo = 0; this.fadeRate = 1.5;
+    this.skyK = 1; this.turning = false; this.mist = this.mistTo = 0; this.fadeRate = 1.4;
     this.moor(id); if (item >= 0) { this.pick(this.isles.get(id)!.items[item], true); this.set({ item }); } this.fadeTo = 1;
   }
   /** Someone has seen enough open water. */
@@ -222,7 +222,7 @@ export class World {
       this.q = damp(this.q, this.qTo, 5.5, dt); const near = Math.round(this.q) + 0;
       if (Math.abs(this.q - near) < 0.0015 && Math.abs(this.qTo - near) < 0.004) { this.q = this.qTo = near; this.scrub = false; }
       const i = Math.min(Math.floor(this.q), this.sights - 1), f = this.q - i; this.stand(i, this.from); this.stand(Math.min(i + 1, this.sights - 1), this.to); if (!this.scrub) { this.stand(near, this.to); this.stand(near, this.from); }
-      const far = this.from.p.distanceTo(this.to.p) > 75; this.veil = far ? Math.max(0, 1 - Math.abs(f - 0.5) * 3.2) : 0; this.move = this.scrub ? (far ? (f < 0.5 ? f * 0.3 : 1 - (1 - f) * 0.3) : f) : 1; // a long road goes through the fog
+      const far = this.from.p.distanceTo(this.to.p) > 75; this.veil = far ? clamp(1.07 - Math.abs(f - 0.5) * 3.4, 0, 1) : 0; this.move = this.scrub ? (far ? (f < 0.5 ? f * 0.3 : 1 - (1 - f) * 0.3) : f) : 1; // a long road goes through the fog
       this.radius = lerp(i < 0 ? 105 : 46, i + 1 < 0 ? 105 : 46, f); this.from_ = i < 0 ? 105 : 46; if (near !== this.state.item) this.set({ item: near }); this.push = damp(this.push, 0, 4, dt); this.shotAt = this.t;
     } else { this.q = this.state.mode === "isle" ? this.state.item : -1; this.veil = 0; }
     this.onScroll?.(this.q, this.over, this.way);
@@ -356,6 +356,7 @@ export class World {
       if (!this.gaze.held) this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-(this.gaze.held ? 14 : 5) * dt); if (Math.abs(this.steer) + this.keys.size > 0 && !this.wild.look) this.yaw = damp(this.yaw, 0, 0.7, dt);
       const L = this.wild.look; if (L && Math.abs(this.yawV) < 0.004) { const q = turn(s.heading, Math.atan2(L.x - p.x, -(L.z - p.z))); this.yaw = damp(this.yaw, clamp(q - Math.sign(q) * (this.cam.aspect < 1 ? 0.4 : 0.8), -1.7, 1.7), 1.1, dt); } // turn to look, keeping our own masts out of the way
       const a = s.heading + this.yaw + Math.PI, d = 58 * narrow * (this.zoom = damp(this.zoom, this.reach, 5, dt)), c = Math.cos(this.pitch); wantP.set(p.x + Math.sin(a) * d * c, 5 + Math.sin(this.pitch) * d, p.z - Math.cos(a) * d * c); wantL.set(p.x + s.fx * 16, 11, p.z + s.fz * 16); if (narrow === 1) { const o = d * 0.27; this.tr.set(-Math.cos(a) * o, 0, -Math.sin(a) * o); wantP.add(this.tr); wantL.add(this.tr); } /* she keeps to the left, or her own sails would hide where she is going */ n.fov = damp(n.fov, 46 + s.speed * 0.3, 1.5, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 3;
+    } else if (m === "voyage" && this.held_) { this.cam.position.copy(n.p); this.cam.lookAt(n.l); this.finishCam(); return; // the fog comes to where we stand
     } else if (m === "voyage") { // two set-ups: close along the hull, then wide off the bow
       if (T < 2.1) { sh(-27, 17, 5.2, wantP); sh(30, -3, 9, wantL); n.fov = damp(n.fov, 50, 3, dt); } else { sh(58, 30, 2.6, wantP); sh(0, 0, 11, wantL); n.fov = damp(n.fov, 34, 30, dt); }
       stiff = T < 0.1 || (T > 2.1 && T < 2.2) ? 1e3 : 4; n.dof = 0;
@@ -394,7 +395,7 @@ export class World {
   }
 
   /** The fog bank: how thick, how thick it means to be, and how far the weather has turned inside it. */
-  private mist = 0; private mistTo = 0; private fadeRate = 2.2; private turning = false; private skyFrom: MoodName = "gold"; private skyTo: MoodName = "gold"; private skyK = 1; private skyHold = false;
+  private mist = 0; private mistTo = 0; private fadeRate = 2.2; private turning = false; private skyFrom: MoodName = "gold"; private skyTo: MoodName = "gold"; private skyK = 1; private skyHold = false; private held_ = false;
   private weather() {
     if (this.state.mode === "voyage") { if (!this.skyHold) this.sky.set(this.skyFrom, this.skyTo, THREE.MathUtils.smoothstep(this.skyK, 0, 1)); return; }
     const s = this.state; if (s.mode === "isle" && s.isle) { const m = isle(s.isle).mood; this.sky.set(m, m, 1); return; }
@@ -444,7 +445,7 @@ export class World {
     this.fade = damp(this.fade, this.fadeTo, this.fadeRate, dt); if (Math.abs(this.fade - this.fadeTo) < 0.004) this.fade = this.fadeTo;
     this.mist = damp(this.mist, this.mistTo, 0.9, dt); if (this.turning) this.skyK = Math.min(1, this.skyK + dt / 3.4 * clamp(this.mist * 2.4 - 0.3, 0, 1));
     this.post.bank = 1 - (1 - Math.max(this.mist, this.veil)) * (1 - ease(clamp(1 - this.fade, 0, 1)));
-    this.sound.update(m, s.speed, this.t);
+    this.post.calm = this.calm; this.sound.update(m, s.speed, this.t);
     this.pins();
   }
   private bolt = false;
