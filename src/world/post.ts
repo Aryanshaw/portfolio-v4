@@ -2,6 +2,10 @@ import * as THREE from "three";
 import { U, SKY, RAW_NOISE as NOISE, blit, pass } from "./shared";
 import type { Mood } from "./moods";
 
+// ACES filmic: the fitted RRT and ODT by Stephen Hill
+const ACES = `vec3 aces(vec3 c){ const mat3 I=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), O=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
+      c=I*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(O*c,0.,1.); }`;
+
 /** The "lens": bloom, contact shade, lit fog, focus, film response and grade, in one place. */
 export class Post {
   scene!: THREE.WebGLRenderTarget;
@@ -48,14 +52,15 @@ export class Post {
       o=vec4(c/w,abs(c0)); }`, { s: { value: null }, z: { value: null }, px: { value: new THREE.Vector2() }, focus: { value: 50 }, amt: { value: 0 }, near: { value: 0.5 }, far: { value: 12000 } });
   /** Forty-three taps leave gaps, and glitter falls through them as a weave. A second, small ring closes them. */
   private mDof2 = pass(`out vec4 o; uniform sampler2D s; uniform vec2 px; void main(){ vec4 a=texture(s,vUv); vec3 c=a.rgb; float w=1.; for(int i=0;i<8;i++){ float t=float(i)*.7854+.3; vec4 q=texture(s,vUv+vec2(cos(t),sin(t))*px*(i%2==0?2.7:1.5)*a.a); float k=step(.12,q.a)*min(1.,q.a/max(a.a,.01)); c+=q.rgb*k; w+=k; } o=vec4(c/w,1.); }`, { s: { value: null }, px: { value: new THREE.Vector2() } });
-  private final = pass(`out vec4 o; uniform sampler2D s,b; uniform highp sampler2D ry,ao,z; uniform vec3 lift,gain; uniform float ex,sat,bk,asp,vig,near,far,aoK; uniform vec4 wet; uniform vec2 lens; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}
+  /** The colour a fog bank takes from the sky round it, after the film has seen it. One pixel, that remembers: whatever the sky does behind the fog, this only drifts. */
+  private mTint = pass(`out vec4 o; uniform sampler2D was; uniform float k,ex; uniform vec3 gain; ${NOISE}${SKY} ${ACES}
+    void main(){ vec3 c=vec3(0.); for(int i=0;i<6;i++){ float a=float(i)*1.0472; c+=sky(normalize(vec3(cos(a),.18,sin(a))),7.); } c=c/6.*.75+sky(vec3(0.,1.,0.),7.5)*.35; c=aces(min(c*ex*gain,vec3(1.1))); float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,.7); o=vec4(mix(texture(was,vec2(.5)).rgb,c,k),1.); }`, { ...U, was: { value: null }, k: { value: 1 }, ex: { value: 1 }, gain: { value: new THREE.Vector3() } });
+  private tint = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
+  private final = pass(`out vec4 o; uniform sampler2D s,b,tint,uNoise; uniform mat4 cw; uniform vec2 ip,io; uniform float bank,uTime; uniform highp sampler2D ry,ao,z; uniform vec3 lift,gain; uniform float ex,sat,bk,asp,vig,near,far,aoK; uniform vec4 wet; uniform vec2 lens; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}
     // reads a small picture without letting it bleed over the edge of anything nearer or further
     float soft=0.; vec4 fit(sampler2D m,float L,int c){ ivec2 S=textureSize(m,0); vec2 q=vUv*vec2(S)-.5, f=fract(q); ivec2 i=ivec2(floor(q)); vec4 a=vec4(0.); float w=0.;
       for(int y=0;y<2;y++)for(int x=0;x<2;x++){ vec4 v=texelFetch(m,clamp(i+ivec2(x,y),ivec2(0),S-1),0); float d=c==1?v.g:v.a, k=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)/(.01+soft+abs(d-L)/L)+1e-5; a+=v*k; w+=k; } return a/w; }
-    // ACES filmic: the fitted RRT and ODT by Stephen Hill
-    vec3 aces(vec3 c){
-      const mat3 I=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), O=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
-      c=I*c; c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(O*c,0.,1.); }
+    ${ACES}
     void main(){ vec2 q=vUv-.5; float r2=dot(q*vec2(asp,1.),q*vec2(asp,1.))/(.25*(asp*asp+1.)); vec2 ca=q*r2*.0016;
       vec3 c=vec3(texture(s,vUv+ca).r,texture(s,vUv).g,texture(s,vUv-ca).b);
       float d=texture(z,vUv).r, L=near*far/(far-d*(far-near));
@@ -65,38 +70,59 @@ export class Post {
       vec3 air=fit(ry,L,3).rgb; if(soft>0.){ vec3 e=vec3(0.); vec2 px=1./vec2(textureSize(ry,0)); for(int i=0;i<12;i++){ float t=float(i)*2.4; e+=texture(ry,vUv+vec2(cos(t),sin(t))*sqrt((float(i)+.5)/12.)*3.*px).rgb; } air=mix(air,e/12.,min(1.,soft*.1)); }
       c+=air*(1.-wet.a)+texture(b,vUv).rgb*bk; c*=ex*(1.-vig*r2*r2*.55); c*=gain; c=aces(c); c+=lift*(1.-c)*(1.-c);
       float l=dot(c,vec3(.2126,.7152,.0722)); c=max(vec3(0.),l+(c-l)*sat);
+      if(bank>.001){ // a bank of fog the ship sails into: sheets of it hanging at four distances, so they slide past one another, and closing in from the far end
+        vec3 v=vec3((vUv*2.-1.+io)*ip,-1.), w=normalize(mat3(cw)*v); float len=min(L*length(v),900.), a=0., lit=0.; vec3 eye=cw[3].xyz;
+        for(int i=0;i<4;i++){ float D=i==0?5.:i==1?15.:i==2?42.:120.; vec3 p=eye+w*D; vec2 q=vec2(dot(p.xz,normalize(cw[0].xz)),p.y*1.9)*(i<2?.017:.0052)+vec2(uTime*.009,-uTime*.003)*(1.+float(i)*.3)+float(i)*.37; float n=texture(uNoise,q).r*.65+texture(uNoise,q*2.7+uTime*.004).r*.35;
+          float s=smoothstep(.78-bank*.62,1.02-bank*.55,n)*smoothstep(D*.55,D*1.3,len)*(.5+.5*exp(-max(p.y,0.)*.02)); lit+=(n-.5)*(1.-a); a+=s*(1.-a)*.8; }
+        a=max(a,1.-exp(-len*bank*bank*.045)); a=mix(a*min(1.,bank*2.2),1.,smoothstep(.72,.98,bank)); c=mix(c,texelFetch(tint,ivec2(0),0).rgb*(1.+lit*.34)*(.93+.14*smoothstep(-.4,.7,w.y)),a); }
       c=mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c));
       o=vec4(c,1.); }`,
-    { s: { value: null }, b: { value: null }, ry: { value: null }, lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) }, ex: { value: 1 }, sat: { value: 1 }, bk: { value: 0.06 }, asp: { value: 1.7 }, vig: { value: 0.8 }, ao: { value: null }, z: { value: null }, near: { value: 0.5 }, far: { value: 1 }, aoK: { value: 0 }, wet: { value: new THREE.Vector4() }, lens: { value: new THREE.Vector2() }, ...U });
+    { s: { value: null }, b: { value: null }, tint: { value: null }, cw: { value: new THREE.Matrix4() }, ip: { value: new THREE.Vector2() }, io: { value: new THREE.Vector2() }, bank: { value: 0 }, ry: { value: null }, lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) }, ex: { value: 1 }, sat: { value: 1 }, bk: { value: 0.06 }, asp: { value: 1.7 }, vig: { value: 0.8 }, ao: { value: null }, z: { value: null }, near: { value: 0.5 }, far: { value: 1 }, aoK: { value: 0 }, wet: { value: new THREE.Vector4() }, lens: { value: new THREE.Vector2() }, ...U });
   /**
-   * The world is drawn at whatever size the machine can hold, then rebuilt at the screen's own size: edges are found and
-   * followed (AMD FSR 1, MIT), so a smaller picture doesn't come out as a blurred one.
+   * Every frame is drawn a fraction of a pixel away from the last one and laid over the ones before, each point followed back to
+   * where it stood. A rope a third of a pixel wide comes out whole, leaves stop sparkling, and a smaller picture fills in to the screen's own size.
    */
-  private mUp = pass(`out vec4 o; uniform sampler2D s; uniform float t, fade; ${NOISE}
-    void put(vec3 c){ float y=dot(c,vec3(.2126,.7152,.0722)); c+=(h12(gl_FragCoord.xy+fract(t)*vec2(311.,173.))-.5)*.014*(1.-y*.6); o=vec4(c*fade,1.); } float Y(vec3 c){ return c.b*.5+(c.r*.5+c.g); }
-    void set(inout vec2 dir,inout float len,float w,float A,float B,float C,float D,float E){ float dc=D-C,cb=C-B,lx=max(abs(dc),abs(cb)),dx=D-B; dir.x+=dx*w; lx=clamp(abs(dx)/max(lx,1e-5),0.,1.); len+=lx*lx*w; float ec=E-C,ca=C-A,ly=max(abs(ec),abs(ca)),dy=E-A; dir.y+=dy*w; ly=clamp(abs(dy)/max(ly,1e-5),0.,1.); len+=ly*ly*w; }
-    void tap(inout vec3 a,inout float W,vec2 off,vec2 dir,vec2 len,float lob,float clp,vec3 c){ vec2 v=vec2(dot(off,dir),dot(off,vec2(-dir.y,dir.x)))*len; float d=min(dot(v,v),clp),b=.4*d-1.,g=lob*d-1.; b*=b; g*=g; b=1.5625*b-.5625; float w=b*g; a+=c*w; W+=w; }
-    void main(){ vec2 S=vec2(textureSize(s,0)),pp=vUv*S-.5,fp=floor(pp); pp-=fp; ivec2 p=ivec2(fp),M=ivec2(S)-1;
-      #define T(x,y) texelFetch(s,clamp(p+ivec2(x,y),ivec2(0),M),0).rgb
-      vec3 f=T(0,0),g=T(1,0),j=T(0,1),k=T(1,1); { vec3 d=max(max(f,g),max(j,k))-min(min(f,g),min(j,k)); if(max(d.r,max(d.g,d.b))<.03){ put(mix(mix(f,g,pp.x),mix(j,k,pp.x),pp.y)); return; } } // nothing here to sharpen
-      vec3 b=T(0,-1),c=T(1,-1),e=T(-1,0),h=T(2,0),i=T(-1,1),l=T(2,1),n=T(0,2),q=T(1,2);
-      float bL=Y(b),cL=Y(c),eL=Y(e),fL=Y(f),gL=Y(g),hL=Y(h),iL=Y(i),jL=Y(j),kL=Y(k),lL=Y(l),nL=Y(n),qL=Y(q); vec2 dir=vec2(0.); float len=0.;
-      set(dir,len,(1.-pp.x)*(1.-pp.y),bL,eL,fL,gL,jL); set(dir,len,pp.x*(1.-pp.y),cL,fL,gL,hL,kL); set(dir,len,(1.-pp.x)*pp.y,fL,iL,jL,kL,nL); set(dir,len,pp.x*pp.y,gL,jL,kL,lL,qL);
-      float r=dot(dir,dir); dir=r<3.05e-5?vec2(1.,0.):dir/sqrt(r); len*=.5; len*=len; float st=1./max(abs(dir.x),abs(dir.y)); vec2 L2=vec2(1.+(st-1.)*len,1.-.5*len); float lob=.5-.29*len,clp=1./lob; vec3 a=vec3(0.); float W=0.;
-      tap(a,W,vec2(0,-1)-pp,dir,L2,lob,clp,b); tap(a,W,vec2(1,-1)-pp,dir,L2,lob,clp,c); tap(a,W,vec2(-1,1)-pp,dir,L2,lob,clp,i); tap(a,W,vec2(0,1)-pp,dir,L2,lob,clp,j); tap(a,W,-pp,dir,L2,lob,clp,f); tap(a,W,vec2(-1,0)-pp,dir,L2,lob,clp,e);
-      tap(a,W,vec2(1,1)-pp,dir,L2,lob,clp,k); tap(a,W,vec2(2,1)-pp,dir,L2,lob,clp,l); tap(a,W,vec2(2,0)-pp,dir,L2,lob,clp,h); tap(a,W,vec2(1,0)-pp,dir,L2,lob,clp,g); tap(a,W,vec2(1,2)-pp,dir,L2,lob,clp,q); tap(a,W,vec2(0,2)-pp,dir,L2,lob,clp,n);
-      put(clamp(a/W,min(min(f,g),min(j,k)),max(max(f,g),max(j,k)))); }`, { s: { value: null }, t: U.uTime, fade: { value: 1 } });
-  private mSharp = pass(`out vec4 o; uniform sampler2D s; uniform float k;
+  private mTaa = pass(`out vec4 o; uniform sampler2D s,h; uniform highp sampler2D z; uniform vec2 jit; uniform mat4 back,toHull,hullBack; uniform float cut;
+    vec3 Y(vec3 c){ return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); } vec3 R(vec3 c){ return vec3(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z); }
+    vec3 old(vec2 uv,vec2 S){ vec2 p=uv*S,c=floor(p-.5)+.5,f=p-c,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2,a=(c-1.)/S,b=(c+w2/w)/S,d=(c+2.)/S; // Catmull-Rom, so what is carried over isn't softened a little more each time
+      vec4 q=vec4(texture(h,vec2(b.x,a.y)).rgb,1.)*w.x*w0.y+vec4(texture(h,vec2(a.x,b.y)).rgb,1.)*w0.x*w.y+vec4(texture(h,b).rgb,1.)*w.x*w.y+vec4(texture(h,vec2(d.x,b.y)).rgb,1.)*w3.x*w.y+vec4(texture(h,vec2(b.x,d.y)).rgb,1.)*w.x*w3.y; return max(q.rgb/q.a,0.); }
+    void main(){ vec2 S=vec2(textureSize(s,0)), q=(vUv+jit)*S; ivec2 p=ivec2(floor(q)), M=ivec2(S)-1; vec2 f=q-vec2(p)-.5;
+      vec3 a=vec3(0.),m=a,v=a,lo=vec3(9.),hi=vec3(-9.); float W=0.,near=1.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ ivec2 g=clamp(p+ivec2(x,y),ivec2(0),M); vec3 c=Y(texelFetch(s,g,0).rgb); vec2 d=vec2(x,y)-f; float w=exp(-2.6*dot(d,d)); a+=c*w; W+=w; m+=c; v+=c*c; lo=min(lo,c); hi=max(hi,c); if((x+y&1)==0) near=min(near,texelFetch(z,g,0).r); }
+      a/=W; m/=9.; v=sqrt(max(v/9.-m*m,0.));
+      vec4 n=vec4(vUv*2.-1.,near*2.-1.,1.), l=toHull*n; l/=l.w; vec4 b=(abs(l.x)<9.&&l.y>.4&&l.y<34.&&abs(l.z)<27.?hullBack:back)*n; vec2 u=b.xy/b.w*.5+.5; // she carries her own picture with her
+      if(cut>.5||b.w<=0.||u!=clamp(u,0.,1.)){ o=vec4(R(a),1.); return; }
+      float age=texture(h,u).a; vec2 T=vec2(textureSize(h,0)); float move=length((u-vUv)*T);
+      vec3 c=Y(old(u,T)), e=v*mix(1.6,1.,min(1.,move*.25))+.004, A=max(lo-.002,m-e), B=min(hi+.002,m+e), mid=(A+B)*.5, ext=(B-A)*.5, k=abs((c-mid)/ext); float far=max(k.x,max(k.y,k.z)); if(far>1.) c=mid+(c-mid)/far; // only as far from today's picture as today's picture allows
+      float near_=exp(-2.6*dot(f,f)), w=max(1./(age+1.),mix(.045,.1,min(1.,move*.1))*(.35+.65*near_)); o=vec4(R(mix(c,a,w)),min(age+1.,24.)); }`,
+    { s: { value: null }, h: { value: null }, z: { value: null }, jit: { value: new THREE.Vector2() }, back: { value: new THREE.Matrix4() }, toHull: { value: new THREE.Matrix4() }, hullBack: { value: new THREE.Matrix4() }, cut: { value: 1 } });
+  /** To the screen: a touch of edge (AMD RCAS, MIT) and film grain. */
+  private mOut = pass(`out vec4 o; uniform sampler2D s; uniform float t,k; ${NOISE}
     void main(){ ivec2 p=ivec2(gl_FragCoord.xy),M=textureSize(s,0)-1;
       #define T(x,y) texelFetch(s,clamp(p+ivec2(x,y),ivec2(0),M),0).rgb
-      vec3 b=T(0,-1),d=T(-1,0),e=T(0,0),f=T(1,0),h=T(0,1), mn=min(min(b,d),min(f,h)), mx=max(max(b,d),max(f,h)), lo=mn/(4.*mx+1e-4), hi=(1.-mx)/(4.*mn-4.-1e-4), l3=max(-lo,hi); float l=max(-.1875,min(max(l3.r,max(l3.g,l3.b)),0.))*k; vec3 c=(l*(b+d+f+h)+e)/(4.*l+1.); o=vec4(clamp(c,0.,1.),1.); }`, { s: { value: null }, k: { value: 0.8 } });
-  private same = false; private small!: THREE.WebGLRenderTarget; private big!: THREE.WebGLRenderTarget;
+      vec3 b=T(0,-1),d=T(-1,0),e=T(0,0),f=T(1,0),h=T(0,1), mn=min(min(b,d),min(f,h)), mx=max(max(b,d),max(f,h)), lo=mn/(4.*mx+1e-4), hi=(1.-mx)/(4.*mn-4.-1e-4), l3=max(-lo,hi); float l=max(-.1875,min(max(l3.r,max(l3.g,l3.b)),0.))*k; vec3 c=clamp((l*(b+d+f+h)+e)/(4.*l+1.),0.,1.);
+      float y=dot(c,vec3(.2126,.7152,.0722)); c+=(h12(gl_FragCoord.xy+fract(t)*vec2(311.,173.))-.5)*.01*(1.-y*.6); o=vec4(c,1.); }`, { s: { value: null }, t: U.uTime, k: { value: 0.5 } });
+  private small!: THREE.WebGLRenderTarget; private hist: THREE.WebGLRenderTarget[] = []; private hi = 0; private n = 0; private fresh = true;
+  private first = true; private vp = new THREE.Matrix4(); private was = new THREE.Matrix4(); private body = new THREE.Matrix4(); private inv = new THREE.Matrix4(); private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private v = new THREE.Vector3(); private e8 = 0; private e9 = 0;
+  /** How far off is whatever lies under a point of the picture? The chip answers a few frames later, so that nobody waits for it. */
+  private mAsk = pass(`out vec4 o; uniform highp sampler2D z; uniform vec2 q; uniform float near,far; void main(){ float d=texture(z,q).r; o=vec4(near*far/(far-d*(far-near)),0.,0.,1.); }`, { z: { value: null }, q: { value: new THREE.Vector2() }, near: { value: 1 }, far: { value: 1 } });
+  private askRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false }); private asked: { x: number; y: number } | null = null; private busy = false; private word = new Float32Array(4); told: { x: number; y: number; depth: number } | null = null;
+  ask(x: number, y: number) { this.asked = { x, y }; }
+  /** Drawn straight on the finished picture. */
+  over: THREE.Object3D[] = [];
+  /** Forget the last frames: the next one is somewhere else. */
+  cut() { this.fresh = true; }
+  /** Leans the lens by less than a pixel, a different way each frame. Undone by `render`. */
+  jitter(cam: THREE.PerspectiveCamera) {
+    const h = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r - 0.5; }, e = cam.projectionMatrix.elements, i = (this.n = (this.n % 24) + 1);
+    this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.e8 = e[8]; this.e9 = e[9]; const x = h(i, 2) / this.small.width, y = h(i, 3) / this.small.height;
+    e[8] -= x * 2; e[9] -= y * 2; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); this.mTaa.uniforms.jit.value.set(x, y);
+  }
   focus = 60;
   dof = 0;
-  fade = 1;
   occlusion = 0.9;
-  /** Set by the world when the machine is struggling: 1 drops the second set of samples, 2 the lit fog and contact shade as well. */
-  lean = 0;
+  /** 0 clear air, 1 nothing but fog. */
+  bank = 0;
   /** The iris closing a little when she turns into the sun. */
   iris = 1;
   /** 1 when the lens is under the surface, and the colour down there. */
@@ -105,21 +131,22 @@ export class Post {
   constructor(private r: THREE.WebGLRenderer, public samples: number, private rich: boolean) {}
 
   setSize(w: number, h: number, W: number, H: number) {
-    [this.small, this.big, this.scene, this.dofRT, this.dof2, ...this.rays, ...this.ao, ...this.mips].forEach((t) => t?.dispose());
-    const flat = { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const;
-    this.small = new THREE.WebGLRenderTarget(w, h, flat); this.big = new THREE.WebGLRenderTarget(w, h, flat); this.same = w === W && h === H;
+    [this.small, this.scene, this.dofRT, this.dof2, ...this.rays, ...this.ao, ...this.mips].forEach((t) => t?.dispose());
+    this.small = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    if (this.hist[0]?.width !== W || this.hist[0].height !== H) { this.hist.forEach((t) => t.dispose()); this.hist = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false })); this.fresh = true; } // kept when only the drawing size changes, so nobody sees it change
     const z = new THREE.DepthTexture(w, h, THREE.FloatType);
-    this.scene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.lean ? 0 : this.samples, depthTexture: z });
+    const small = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } as const; // as bright as half floats, in half the memory
+    this.scene = new THREE.WebGLRenderTarget(w, h, { ...small, samples: this.samples, depthTexture: z });
     this.dofRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
     this.dof2 = undefined; // only made where the lens is ever open
     const raw = { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const;
     this.rays = [0, 1].map(() => new THREE.WebGLRenderTarget(this.rich ? w >> 2 : 4, this.rich ? h >> 2 : 4, { type: THREE.HalfFloatType, ...raw }));
     this.ao = [0, 1].map(() => new THREE.WebGLRenderTarget(this.rich ? w >> 1 : 4, this.rich ? h >> 1 : 4, { type: THREE.HalfFloatType, format: THREE.RGFormat, ...raw }));
     this.mips = [];
-    for (let i = 0; i < 7; i++) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); this.mips.push(new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false })); }
+    for (let i = 0; i < 7; i++) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); this.mips.push(new THREE.WebGLRenderTarget(w, h, { ...small, depthBuffer: false })); }
   }
 
-  render(cam: THREE.PerspectiveCamera, m: Mood, sun: THREE.DirectionalLight) {
+  render(cam: THREE.PerspectiveCamera, m: Mood, sun: THREE.DirectionalLight, ship: THREE.Object3D) {
     const { r } = this;
     const z = this.scene.depthTexture!;
     let src: THREE.Texture = this.scene.texture;
@@ -137,7 +164,7 @@ export class Post {
     r.autoClear = false;
     for (let i = this.mips.length - 1; i > 0; i--) { const u = this.up.uniforms, t = this.mips[i]; u.s.value = t.texture; u.px.value.set(1 / t.width, 1 / t.height); u.k.value = 0.95; blit(r, this.up, this.mips[i - 1]); }
     r.autoClear = auto;
-    const ty = Math.tan((cam.fov * Math.PI) / 360), sm = sun.shadow.map?.depthTexture, on = this.rich && !!sm && this.lean < 2;
+    const ty = Math.tan((cam.fov * Math.PI) / 360), sm = sun.shadow.map?.depthTexture, on = this.rich && !!sm;
     if (on) {
       const e = cam.projectionMatrix.elements; this.mRays.uniforms.io.value.set(e[8], e[9]); this.mAo.uniforms.io.value.set(e[8], e[9]);
       const u = this.mRays.uniforms; u.z.value = z; u.sm.value = sm; u.sw.value.copy(sun.shadow.matrix); u.cw.value.copy(cam.matrixWorld); u.ip.value.set(ty * cam.aspect, ty); u.near.value = cam.near; u.far.value = cam.far; u.k.value = m.rays;
@@ -148,8 +175,18 @@ export class Post {
     const f = this.final.uniforms;
     f.s.value = src; f.b.value = this.mips[0].texture; f.ry.value = this.rays[1].texture; f.lens.value.set(this.focus, this.dof > 0.001 ? this.dof : 0); f.wet.value.set(...this.water.toArray(), this.under); f.lift.value.fromArray(m.lift); f.gain.value.fromArray(m.gain);
     f.ex.value = m.exposure * this.iris; f.sat.value = m.sat; f.bk.value = m.bloom / 2; f.asp.value = this.scene.width / this.scene.height; f.ao.value = this.ao[1].texture; f.z.value = z; f.near.value = cam.near; f.far.value = cam.far; f.aoK.value = on ? this.occlusion : 0;
+    { const k = this.mTint.uniforms, e = cam.projectionMatrix.elements; this.tint.reverse(); k.was.value = this.tint[1].texture; k.k.value = this.first ? 1 : 0.022; this.first = false; k.ex.value = m.exposure; k.gain.value.fromArray(m.gain); blit(r, this.mTint, this.tint[0]);
+      f.tint.value = this.tint[0].texture; f.bank.value = this.bank; f.cw.value.copy(cam.matrixWorld); f.ip.value.set(ty * cam.aspect, ty); f.io.value.set(e[8], e[9]); }
     blit(r, this.final, this.small);
-    const sh = this.mSharp.uniforms, up = this.mUp.uniforms; sh.s.value = this.small.texture; sh.k.value = this.same ? 0.45 : 0.85; blit(r, this.mSharp, this.big); // sharpened while it is still small
-    up.s.value = this.big.texture; up.fade.value = this.fade; blit(r, this.mUp, null); // and only once at the size of the screen
+    if (this.asked && !this.busy) { const a = this.asked, u2 = this.mAsk.uniforms; this.asked = null; this.busy = true; u2.z.value = z; u2.q.value.set(a.x * 0.5 + 0.5, a.y * 0.5 + 0.5); u2.near.value = cam.near; u2.far.value = cam.far; blit(r, this.mAsk, this.askRT); r.readRenderTargetPixelsAsync(this.askRT, 0, 0, 1, 1, this.word).then(() => { this.told = { ...a, depth: this.word[0] }; }).catch(() => undefined).finally(() => { this.busy = false; }); }
+    // where each point was a frame ago, for the world and for the ship, which moves through it
+    const q = this.mTaa.uniforms, now = this.hist[(this.hi ^= 1)], e = cam.projectionMatrix.elements, d = cam.getWorldDirection(this.v);
+    if (d.dot(this.look) < 0.9 || cam.position.distanceToSquared(this.eye) > 16) this.fresh = true; this.look.copy(d); this.eye.copy(cam.position);
+    this.inv.copy(this.vp).invert(); q.back.value.multiplyMatrices(this.was, this.inv); const M = q.toHull.value.copy(ship.matrixWorld).invert().multiply(this.inv); q.hullBack.value.multiplyMatrices(this.was, this.body).multiply(M); this.was.copy(this.vp); this.body.copy(ship.matrixWorld);
+    q.s.value = this.small.texture; q.z.value = z; q.h.value = this.hist[this.hi ^ 1].texture; q.cut.value = this.fresh ? 1 : 0; this.fresh = false; blit(r, this.mTaa, now);
+    e[8] = this.e8; e[9] = this.e9; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    const u = this.mOut.uniforms; u.s.value = now.texture; u.k.value = this.small.width < now.width * 0.6 ? 0.9 : 0.6; blit(r, this.mOut, null);
+    // rain falls too fast to leave anything behind in the last frames, so it goes on top
+    const over = this.over.filter((o) => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return this.bank < 0.02; }); if (over.length) { const auto2 = r.autoClear, mask = cam.layers.mask; r.autoClear = false; cam.layers.set(2); for (const o of over) r.render(o, cam); cam.layers.mask = mask; r.autoClear = auto2; }
   }
 }

@@ -7,14 +7,14 @@ import { plume, specks } from "../fx";
 import { along, bluff } from "./bluff";
 import { blaze, bursts, downpour, merge, sail, shoal, spar } from "./wrack";
 import { Flame } from "../lights";
-import { canvasTexture, flagFont, halo, lamp, Site, type Isle, type Shot } from "./common";
+import { canvasTexture, flagFont, halo, lamp, photo, Site, type Isle, type Shot } from "./common";
 
 type C = CanvasRenderingContext2D;
-/** A device for each job, taken from what was built there. */
-const JOBS: { name: string; years: string; bg: string; ink: string; mark: (c: C) => void }[] = [
-  { name: "Atrean", years: "2023 - 2025", bg: "#6d1f1b", ink: "#ecdcba", mark: (c) => { for (let r = 0; r < 9; r++) for (let k = 0; k < 9; k++) { const on = Math.hypot(k - 4, r - 4) < 4.4; c.globalAlpha = on ? 1 : 0.16; c.fillRect(-171 + k * 38, -171 + r * 38, 27, 27); } c.globalAlpha = 1; } }, // rows, and the ones that answer
-  { name: "Instead", years: "2025 - 2026", bg: "#1d3340", ink: "#e6dfc8", mark: (c) => { c.lineWidth = 13; for (let k = 0; k < 7; k++) { c.beginPath(); c.arc(8 * Math.sin(k * 2), 7 * Math.cos(k * 3), 24 + k * 25, 0.3 * k, 0.3 * k + 6.283 - (k % 3 ? 0 : 0.5)); c.stroke(); } } }, // tree rings: memory
-  { name: "SurgeGrowth", years: "2026 - now", bg: "#c8922a", ink: "#140d04", mark: (c) => { c.lineWidth = 20; c.lineCap = "round"; for (let k = 0; k < 5; k++) { c.beginPath(); for (let x = -170; x <= 170; x += 6) { const u = (x + 170) / 340, y = 110 - k * 26 - Math.pow(u, 2.2) * (70 + k * 38) + Math.sin(u * 9 + k) * 7; if (x === -170) c.moveTo(x, y); else c.lineTo(x, y); } c.stroke(); } } }, // a swell, rising
+/** The companies' own marks, on cloth in their own colours. `at` is where the mark sits, and how wide. */
+const JOBS: { name: string; years: string; bg: string; ink: string; logo: string; at: [y: number, w: number]; over?: (c: C) => void }[] = [
+  { name: "Atrean", years: "2023 - 2025", bg: "#111114", ink: "#cfcbe2", logo: "/logo/atrean.webp", at: [430, 372] },
+  { name: "Instead", years: "2025 - 2026", bg: "#a9cf5e", ink: "#24282c", logo: "/logo/instead.svg", at: [430, 392] },
+  { name: "SurgeGrowth", years: "2026 - now", bg: "#2c2f66", ink: "#f1efe8", logo: "/logo/surgegrowth.webp", at: [596, 396], over: (c) => { c.beginPath(); [[47, 4], [121, 4], [68, 110], [108, 112], [4, 258], [46, 128], [0, 128]].forEach(([x, y], i) => { const X = 256 + (x - 60) * 1.35, Y = 180 + y * 1.35; if (i) c.lineTo(X, Y); else c.moveTo(X, Y); }); c.fill(); } }, // its bolt again, large enough to read from the sea
 ];
 
 /** The cliff, at the tide and at the brink. */
@@ -41,12 +41,13 @@ export async function fort(land: Land): Promise<Isle> {
     plant(g, "wooden_crate_01", [{ x: 10.4, y: Y, z: Z + 5.8, s: 1.4, ry: 0.4 }]),
   ]);
   const items: Shot[] = [], torches: THREE.Group[] = [], iron: THREE.BufferGeometry[] = [], v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const logos = await Promise.all(JOBS.map((j) => photo(j.logo)));
   JOBS.forEach((j, i) => {
     const x = (i - 1) * 14.55;
     const t = canvasTexture(512, 1024, (c) => {
       c.fillStyle = j.bg; c.fillRect(0, 0, 512, 1024); c.fillStyle = c.strokeStyle = j.ink; c.lineWidth = 7; c.strokeRect(34, 34, 444, 956);
-      c.save(); c.translate(256, 356); c.scale(0.98, 0.98); j.mark(c); c.restore();
-      c.textAlign = "center"; let px = 132; do { c.font = `400 ${px}px ${flagFont()}`; px -= 4; } while (c.measureText(j.name).width > 404); c.fillText(j.name, 256, 746); c.font = `400 54px ${flagFont()}`; c.fillText(j.years, 256, 840);
+      c.textAlign = "center"; const m = logos[i], [y, w] = j.at; j.over?.(c); if (m) { const h = w * (m.naturalHeight / m.naturalWidth); c.imageSmoothingQuality = "high"; c.drawImage(m, 256 - w / 2, y - h / 2, w, h); } else { let px = 132; do { c.font = `400 ${px}px ${flagFont()}`; px -= 4; } while (c.measureText(j.name).width > 404); c.fillText(j.name, 256, y); }
+      c.font = `400 58px ${flagFont()}`; c.fillText(j.years, 256, 880);
     });
     const b = sail(t, 3.7, 7.1, { seed: 11 + i, thru: 0.05, wind: 1.15, fray: 0.8, corner: i % 2 ? -1 : 1 }); b.position.set(x, Y + 4.55, Z + 2.8); g.add(b);
     iron.push(spar(v(x - 2.2, Y + 8.1, Z + 2.75), v(x + 2.2, Y + 8.1, Z + 2.75), 0.07, 0.07, { seg: 1 }), ...[-1.9, 1.9].map((d) => spar(v(x + d, Y + 8.16, Z + 1), v(x + d, Y + 8.12, Z + 2.8), 0.045, 0.045, { seg: 1 })));
@@ -61,7 +62,7 @@ export async function fort(land: Land): Promise<Isle> {
     m.position.set(0, Y + 2.2, Z - 0.6); g.add(m);
   }
   await captain("hat", 10.2, 31.2205, Z + 0.86, 0.3, g, (_x, z) => 31.249 - (z - 60) * 0.03); // up in the embrasure, holding on to his cap
-  const rain = downpour(1500); g.add(rain);
+  const rain = downpour(1500); rain.layers.set(2); g.add(rain);
   // beacons on the towers, and the sea coming over the rocks
   const fires: { l: Flame; h: THREE.Sprite; p: number }[] = []; for (const [x, y, z, k] of [[-44, Y + 12.6, Z - 2, 1], [44, Y + 12.6, Z - 2, 1], [4, Y + 19.4, 14, 1.3]]) { const l = new Flame(0xff7a22, 900 * k, 74, 1.55); l.position.set(x, y + 1.4, z); g.add(l); const h = halo(0xff8a34, 15 * k, 1.9); h.position.copy(l.position); g.add(h); const sp = specks(22, [7, 9, 3], { color: 0xff6a18, power: 5, size: 0.1, vel: [4.2, 4.4, 0.6], wander: 0.4 }); sp.position.set(x + 2, y + 2, z); g.add(sp); const sm = plume(9, 26, 1.6, 9, { dark: [0.16, 0.16, 0.18], hot: [1.6, 0.4, 0.05], drift: 26, speed: 0.07, alpha: 0.4 }); sm.position.set(x + 1.5, y + 4, z); g.add(sm); fires.push({ l, h, p: 900 * k }); }
   g.add(blaze(fires.map((f, i) => ({ x: f.l.position.x, y: f.l.position.y - 1.6, z: f.l.position.z, h: i === 2 ? 7.5 : 6 }))));
@@ -72,7 +73,7 @@ export async function fort(land: Land): Promise<Isle> {
   const me: Isle = {
     id: "fort", group: g, items, arrive: { p: [-30, 8, 148], l: [5, 25.5, 56], fov: 42 }, moor: { x: 26, z: 168, heading: -0.35 },
     update(t, dt) {
-      torches.forEach((l) => l.userData.flicker(t)); fires.forEach((f, i) => { const k = 0.82 + 0.18 * Math.sin(t * 7.3 + i * 2) * Math.sin(t * 4.1 + i); f.l.intensity = f.p * k; f.h.material.opacity = k; });
+      torches.forEach((l) => l.userData.flicker(t)); fires.forEach((f, i) => { const k = 0.93 + 0.07 * Math.sin(t * 3.9 + i * 2) * Math.sin(t * 2.3 + i); f.l.intensity = f.p * k; f.h.material.opacity = k; });
       const wet = me.near ?? 0; rain.visible = wet > 0.02; rain.amount.value = wet; surf.visible = wet > 0.3 && !me.still; // the storm stays over its own water
       if (t > next) { flash = 1; struck = t; next = t + 5 + Math.random() * 9; }
       flash = damp(flash, 0, 3.4, dt); const since = t - struck, echo = Math.max(0, 1 - Math.abs(since - 0.34) * 9) * 0.45; // one stroke, one soft echo

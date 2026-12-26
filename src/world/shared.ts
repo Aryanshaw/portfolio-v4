@@ -15,6 +15,8 @@ export const U = {
   uFlash: { value: 0 },
   uCover: { value: 0 },
   uNoise: { value: null as THREE.Texture | null },
+  uGust: { value: new THREE.Vector4(0, 0, 1, 0) }, uGustDir: { value: new THREE.Vector2(1, 0) }, // a breath of wind: where, how wide, how hard, and which way
+  uPx: { value: 0.002 }, // one drawn pixel, as a share of the picture's height
 };
 
 const HASH = /* glsl */ `
@@ -85,26 +87,34 @@ float thru=1.;
   const c = THREE.ShaderChunk as Record<string, string>, src = c.shadowmap_pars_fragment, a = src.indexOf("float phi = interleavedGradientNoise"), b = src.indexOf(") * 0.2;", a); // the published build has no comments, so hold on to code
   if (a < 0 || b < 0) console.error("three has changed its shadow filter: shadows are back to the stock ones");
   else {
-    const taps = Array.from({ length: 10 }, (_, i) => { const r = Math.sqrt((i + 0.5) / 10), t = i * 2.399963; return `texture( shadowMap, vec3( shadowCoord.xy + vec2( ${(Math.cos(t) * r).toFixed(4)}, ${(Math.sin(t) * r).toFixed(4)} ) * radius, shadowCoord.z ) )`; });
-    c.shadowmap_pars_fragment = src.slice(0, a) + `shadow = ( ${taps.join(" + ")} ) * 0.1; vec2 rim_ = abs( shadowCoord.xy - 0.5 ); shadow = mix( shadow, 1.0, smoothstep( 0.42, 0.5, max( rim_.x, rim_.y ) ) );` + src.slice(b + 8);
+    const taps = Array.from({ length: 6 }, (_, i) => { const r = Math.sqrt((i + 0.5) / 6), t = i * 2.399963; return `texture( shadowMap, vec3( shadowCoord.xy + vec2( ${(Math.cos(t) * r).toFixed(4)}, ${(Math.sin(t) * r).toFixed(4)} ) * radius, shadowCoord.z ) )`; });
+    c.shadowmap_pars_fragment = src.slice(0, a) + `shadow = ( ${taps.join(" + ")} ) / 6.0; vec2 rim_ = abs( shadowCoord.xy - 0.5 ); shadow = mix( shadow, 1.0, smoothstep( 0.42, 0.5, max( rim_.x, rim_.y ) ) );` + src.slice(b + 8);
   }
+}
+
+/** A lamp whose light doesn't reach this spot is skipped, instead of being worked out in full and coming to nothing. */
+{
+  const c = THREE.ShaderChunk as Record<string, string>, src = c.lights_fragment_begin; let n = 0;
+  c.lights_fragment_begin = src.replace(/(get(?:Point|Spot)LightInfo\([\s\S]*?)(RE_Direct\( directLight)/g, (_, a, b) => (n++, `${a}if ( directLight.visible ) ${b}`));
+  if (n !== 2) console.error("three has changed its light loop: lamps out of reach are being paid for");
 }
 
 const keys = Object.keys(U) as (keyof typeof U)[];
 
 /** Gives a stock material our air, and optionally extra shader edits. */
 export function weather<T extends THREE.Material>(mat: T, edit?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = ""): T {
-  const { rim = 0.5, wet = 0, grain = 0 } = mat.userData as { rim?: number; wet?: number; grain?: number };
+  const { rim = 0.5, wet = 0, grain = 0, matt = 0 } = mat.userData as { rim?: number; wet?: number; grain?: number; /** Rougher than this, it has no highlight worth the sums. */ matt?: number };
+  const thin = /rigging/.test(mat.name);
   mat.onBeforeCompile = (s) => {
     for (const k of keys) s.uniforms[k] = U[k];
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vAirPos;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vAirPos; uniform float uPx;")
       .replace("#include <project_vertex>", `#include <project_vertex>
         { vec4 ap=vec4(transformed,1.);
         #ifdef USE_INSTANCING
           ap=instanceMatrix*ap;
         #endif
-          vAirPos=(modelMatrix*ap).xyz; }`);
+          vAirPos=(modelMatrix*ap).xyz; }${thin ? "\n{ mvPosition.xyz+=normalize(transformedNormal)*clamp(-mvPosition.z*uPx/projectionMatrix[1][1]*1.1-.015,0.,.07); gl_Position=projectionMatrix*mvPosition; }" : ""}`); // a rope is never drawn thinner than about a pixel, or it breaks into dots
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vAirPos; uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunCol;\n${NOISE}${SKY}${FOG}${RELIEF}`)
       .replace("#include <opaque_fragment>", `#include <opaque_fragment>
@@ -114,12 +124,20 @@ export function weather<T extends THREE.Material>(mat: T, edit?: (s: THREE.WebGL
         ${wet ? `// ripples of light thrown up off the water
           if(vAirPos.y<4.){ vec3 wc=normalize((vec4(normal,0.)*viewMatrix).xyz); gl_FragColor.rgb+=diffuseColor.rgb*uSunCol*max(uSunDir.y,.12)*caus(vAirPos.xz+vAirPos.y*.7,uTime)*exp(-max(vAirPos.y,0.)*.95)*(.3+.7*clamp(.75-wc.y,0.,1.))*.75; }` : ""}
           gl_FragColor.rgb=mix(gl_FragColor.rgb,sk,airDepth(cameraPosition,vAirPos)); }`);
+    if (matt) s.fragmentShader = s.fragmentShader.replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>
+          void RE_Matt(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 c,const in PhysicalMaterial m,inout ReflectedLight r){ if(m.roughness<${matt.toFixed(2)}) RE_Direct_Physical(l,p,n,v,c,m,r); else r.directDiffuse+=saturate(dot(n,l.direction))*l.color*RECIPROCAL_PI*m.diffuseColor; }
+          #undef RE_Direct
+          #define RE_Direct RE_Matt`).replace("#include <lights_fragment_maps>", `
+          #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_PMREM)
+          { vec3 sky_=getIBLIrradiance(geometryNormal); irradiance+=sky_; if(material.roughness<${matt.toFixed(2)}) radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness); else radiance+=sky_*RECIPROCAL_PI; }
+          #endif
+`);
     if (grain) s.fragmentShader = s.fragmentShader.replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         { float g1=fbm(vec2((vAirPos.x+vAirPos.z)*7.,vAirPos.y*1.6)), g2=fbm(vAirPos.xz*2.3+vAirPos.y*3.1); diffuseColor.rgb*=.62+.5*g1+.28*g2; roughnessFactor=clamp(roughnessFactor*(.72+.55*g2),.05,1.); }`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nnormal=relief(normal,vAirPos,7.,${grain.toFixed(3)});`);
     edit?.(s);
   };
-  mat.customProgramCacheKey = () => `w${rim}${wet}${grain}${key}`;
+  mat.customProgramCacheKey = () => `w${rim}${wet}${grain}m${matt}${thin ? "thin" : ""}${key}`;
   return mat;
 }
 

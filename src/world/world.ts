@@ -24,11 +24,12 @@ import { films } from "./isles/films";
 import { Bottle } from "./bottle";
 import { captain, captainAt, updateCrew } from "./crew";
 import { Wild } from "./wild";
+import { Hands } from "./hands";
+import { halo } from "./isles/common";
 
 const BUILD: Record<IsleId, (l: Land) => Promise<Isle>> = { lagoon, fort, graves, forge, pages, harbour, yard, films };
 export type Mode = "title" | "sail" | "voyage" | "isle" | "letter";
 export type State = { mode: Mode; isle: IsleId | null; item: number; near: IsleId | null };
-const COST: Partial<Record<IsleId | "sea", [number, number]>> = { sea: [0.48, 0.54], lagoon: [0.55, 0.95], fort: [0.38, 0.95], yard: [0.58, 0.95], pages: [0.6, 0.85], graves: [0.54, 0.9], films: [0.36, 0.95], forge: [0.4, 0.95], harbour: [0.5, 1.37] };
 /** Something with a place on screen: a pin to click. */
 export type Pin = { id: string; x: number; y: number; on: boolean; far: number };
 
@@ -45,7 +46,7 @@ export class World {
   cam = new THREE.PerspectiveCamera(38, 1, 0.5, 14000);
   r: THREE.WebGLRenderer;
   lights: Lights; sky: Sky; ocean: Ocean; post: Post; ship = new Ship(); land = new Land(); sound = new Sound();
-  isles = new Map<IsleId, Isle>(); bottle = new Bottle(); wild = new Wild(); private skipTo?: () => void;
+  isles = new Map<IsleId, Isle>(); hands: Hands; bottle = new Bottle(); wild = new Wild(); private skipTo?: () => void;
   t = 0; ms = 16; paused = false;
   state: State = { mode: "title", isle: null, item: -1, near: null };
   onState?: (s: State) => void;
@@ -70,10 +71,10 @@ export class World {
     this.r.shadowMap.type = THREE.PCFShadowMap;
     bakeNoise(this.r);
     this.sky = new Sky(this.r, this.scene);
-    this.ocean = new Ocean(this.r, hi ? { n: 256, ang: 280, step: 0.027, wide: 4.6, reflScale: 0.36 } : { n: 128, ang: 190, step: 0.042, wide: 7, reflScale: 0.3 });
-    this.post = new Post(this.r, 2, hi);
+    this.ocean = new Ocean(this.r, hi ? { n: 256, ang: 240, step: 0.032, wide: 4.6, reflScale: 0.36 } : { n: 128, ang: 190, step: 0.042, wide: 7, reflScale: 0.3 });
+    this.post = new Post(this.r, 0, hi);
     this.scene.add(this.ocean.mesh, this.ship.root, this.bottle.root, this.wild.root); this.wild.thunder = () => this.sound.thunder(); this.ocean.stir = this.wild.stir;
-    this.ocean.u.uBot.value = this.bottle.lie; this.lights = new Lights(this.scene, hi ? 5 : 3);
+    this.ocean.u.uBot.value = this.bottle.lie; this.lights = new Lights(this.scene, hi ? 5 : 3); this.hands = new Hands(this, halo(0xffa552, 1, 0.9));
     this.ocean.u.uLand.value = this.land.depth;
     this.land.sea = (id, x, z) => { const i = isle(id); return this.ocean.waves.height(i.x + x, i.z + z); };
     this.ocean.waves.ground = (x, z) => { for (const i of ISLES) if (Math.abs(x - i.x) < HALF && Math.abs(z - i.z) < HALF) return this.isles.has(i.id) ? this.land.at(i.id, x - i.x, z - i.z) : -60; return -60; };
@@ -98,7 +99,7 @@ export class World {
     this.aboard = await captain("hat", -0.6, at(-0.6, 15.2), 15.2, Math.PI, body, at);
   }
   /** Brings the rest of the world in while the title is up, one island at a time. */
-  async loadRest() { void this.bottle.hand(); for (const i of ISLES) { if (this.dead) return; try { await this.loadIsle(i.id); } catch (e) { console.error(e); continue; } await new Promise((r) => setTimeout(r, 250)); if (i.id === "lagoon") { await this.wild.build(() => new Promise((r) => setTimeout(r, 30))); await this.compile(this.wild.root); await this.wild.warm(() => new Promise((r) => setTimeout(r, 40))); } } }
+  async loadRest() { void this.bottle.hand(); for (const i of ISLES) { if (this.dead) return; try { await this.loadIsle(i.id); } catch (e) { console.error(e); continue; } await new Promise((r) => setTimeout(r, 250)); if (i.id === "lagoon") { await this.wild.build(() => new Promise((r) => setTimeout(r, 30))); this.wild.root.traverse((o) => { if (o.layers.mask === 4) this.post.over.push(o); }); await this.compile(this.wild.root); await this.wild.warm(() => new Promise((r) => setTimeout(r, 40))); } } }
 
   loadIsle(id: IsleId) {
     let p = this.made.get(id);
@@ -110,7 +111,7 @@ export class World {
       await Promise.all([this.compile(ground), this.compile(built.group)]);
       const gone = () => this.dead; await breath(); this.sky.prime(isle(id).mood); for (const o of [ground, built.group]) await warm(this.r, this.scene, this.cam, o, gone); if (this.dead) return;
       (this.ocean.u.uLandBox.value as THREE.Vector4[])[n].set(ISLES[n].x, ISLES[n].z, 240, 0);
-      this.scene.add(ground, built.group);
+      this.scene.add(ground, built.group); built.group.traverse((o) => { if (o.layers.mask === 4) this.post.over.push(o); });
       this.isles.set(id, built); this.sort(id, built.group); this.solid(id, built.group);
     })()));
     return p;
@@ -132,12 +133,13 @@ export class World {
   resize() {
     const w = this.canvas.clientWidth || 1280, h = this.canvas.clientHeight || 720, hi = this.quality === "high", dpr = window.devicePixelRatio || 1;
     // the page always gets the screen's own pixels; the world behind them is drawn as large as this machine can hold
-    const out = Math.min(dpr, hi ? 2 : 1.5, Math.sqrt((hi ? [4.4e6, 3e6, 2e6][this.lean] : 1.6e6) / (w * h))), k = Math.min(out, Math.sqrt((hi ? 4.4e6 : 0.75e6) / (w * h))) * this.scale;
-    const W = Math.floor(w * out), H = Math.floor(h * out), iw = Math.min(W, Math.round(w * k)), ih = Math.min(H, Math.round(h * k));
+    const out = Math.min(dpr, hi ? 2 : 1.5, Math.sqrt((hi ? this.canvasMax : 1.6e6) / (w * h))), W = Math.floor(w * out), H = Math.floor(h * out), k = Math.min(1, Math.sqrt((hi ? this.canvasMax : 0.9e6) / (W * H))) * this.scale, iw = Math.round(W * k), ih = Math.round(H * k);
+    U.uPx.value = 1 / ih;
     this.r.setPixelRatio(out); this.r.setSize(w, h, false);
     this.post.setSize(iw, ih, W, H); this.ocean.setSize(iw, ih);
-    this.cam.aspect = w / h;
+    const was = this.cam.aspect; this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
+    if (was < 1 !== w < h && this.state.mode === "isle") { const I = this.isles.get(this.state.isle!); if (I) this.pick(I.items[this.state.item] ?? I.arrive, true); } // a phone turned round is a different frame, so every shot is set up again
   }
 
   private set(s: Partial<State>) { this.state = { ...this.state, ...s }; this.onState?.(this.state); }
@@ -149,19 +151,23 @@ export class World {
     if (this.state.isle === id && this.state.mode === "isle") return this.show(item);
     const trip = ++this.trip, was = this.state.mode;
     this.set({ mode: "voyage", isle: id, item: -1, near: null });
+    const sky = this.sky.settled; this.skyFrom = sky ?? this.sky.mostly; this.skyTo = isle(id).mood; this.skyK = 0; this.skyHold = !sky; // the weather turns inside the fog, never in plain sight; caught between two, it holds still until the bank has closed
     const ready = this.loadIsle(id), wait = (s: number) => Promise.race([new Promise<void>((r) => setTimeout(r, s * 1000)), new Promise<void>((r) => (this.skipTo = r))]);
-    if (was === "isle" || was === "letter") { this.fadeTo = 0; await wait(0.55); if (trip !== this.trip) return; this.seaRoad(id); this.fadeTo = 1; }
-    if (!this.calm && !quick) await wait(was === "title" ? 4.2 : 3.4);
+    const shut = async (rate: number) => { this.fadeTo = 0; this.fadeRate = quick || this.calm ? 9 : rate; while (this.fade > 0.05 && trip === this.trip && !this.dead) await new Promise((r) => setTimeout(r, 30)); };
+    if (was === "isle" || was === "letter" || !sky) { await shut(3.4); if (trip !== this.trip) return; this.skyHold = false; if (sky || was === "isle") this.seaRoad(id); this.mist = 0.6; this.fadeTo = 1; this.fadeRate = 2.2; }
+    this.mistTo = 0.62; this.turning = true;
+    if (!this.calm && !quick) await wait(was === "title" ? 4.4 : 3.6);
     await ready;
     if (trip !== this.trip) return;
-    this.fadeTo = 0; await wait(0.6);
+    await shut(3); // the bank closes over her, and stays shut until the island is there and its weather has settled
     if (trip !== this.trip) return;
+    this.skyK = 1; this.turning = false; this.mist = this.mistTo = 0; this.fadeRate = 1.5;
     this.moor(id); if (item >= 0) { this.pick(this.isles.get(id)!.items[item], true); this.set({ item }); } this.fadeTo = 1;
   }
   /** Someone has seen enough open water. */
   skip() { this.skipTo?.(); }
   private seaRoad(id: IsleId) { // between the last island and the next, under full sail
-    this.size(this.sizes.get("sea") ?? 1);
+    this.size(this.sizes.get("sea") ?? this.usual);
     const p = this.ship.root.position, b = isle(id), a = Math.atan2(b.x, -b.z); p.set(b.x * 0.42, 0, b.z * 0.42); this.ship.heading = a; this.ship.speed = this.ship.throttle = 12; this.move = 1; this.shotAt = this.t;
   }
   private moor(id: IsleId) {
@@ -169,35 +175,94 @@ export class World {
     s.heading = m.heading; s.root.position.set(g.x + m.x - s.fx * 34, 0, g.z + m.z - s.fz * 34); s.speed = 7; s.throttle = 0; s.rudder = 0;
     this.pick(I.arrive, true);
     this.set({ mode: "isle", isle: id, item: -1 });
-    this.size(this.sizes.get(id) ?? this.guess(id)); // behind the fade, where nobody sees it change
+    this.size(this.sizes.get(id) ?? this.first); // behind the fade, where nobody sees it change
   }
   show(n: number) {
+    if (this.scrub) { this.scrub = false; this.from_ = this.radius; }
     const I = this.state.isle && this.isles.get(this.state.isle); if (!I || this.state.mode !== "isle") return;
     n = n < -1 ? I.items.length - 1 : n >= I.items.length ? -1 : n;
     const s = n < 0 ? I.arrive : I.items[n], g = I.group.position, d = Math.hypot(g.x + s.p[0] - this.cam.position.x, g.z + s.p[2] - this.cam.position.z);
     this.set({ item: n });
-    if (this.calm || d > 75) { this.fadeTo = 0; const t = ++this.trip; setTimeout(() => { if (t !== this.trip) return; this.pick(s, true); this.fadeTo = 1; }, 420); }
+    if (this.calm || d > 75) { this.fadeTo = 0; this.fadeRate = 6; const t = ++this.trip; setTimeout(() => { if (t !== this.trip) return; this.pick(s, true); this.fadeTo = 1; this.fadeRate = 2.6; }, 620); }
     else this.pick(s, false, clamp(1.9 + d * 0.036, 2.2, 4.6));
   }
+  /** Where the page has been scrolled to: -1 is the arrival, 0 the first thing, and so on. Past the last one, `over` fills up and the ship sails on. */
+  onScroll?: (q: number, over: number, way: number) => void;
+  private scrub = false; private q = -1; private qTo = -1; private over = 0; private wheelAt = -9; private way = 0; private edge = false; private root = -1; private peak = 0; private last_ = -9;
+  private get sights() { return this.state.isle ? this.isles.get(this.state.isle)?.items.length ?? 0 : 0; }
+  /** Turns the wheel by so many things: 1 is one whole step. Returns true when the visitor has scrolled clean off the end. */
+  scroll(d: number): boolean {
+    const m = this.state.mode;
+    if (m === "sail") { this.reach = clamp(this.reach * (1 + d * 0.5), 0.6, 1.9); return false; }
+    if (m === "title") { this.over = clamp(this.over + d, 0, 1); this.wheelAt = this.t; this.onScroll?.(-1, this.over, 1); if (this.over >= 1) { this.over = 0; return true; } return false; }
+    if (m !== "isle" || this.fade < 0.6) return false;
+    const n = this.sights;
+    if (this.calm) { this.way += d; if (Math.abs(this.way) > 0.5) { const to = this.state.item + Math.sign(this.way); this.way = 0; if (to >= n) return true; if (to >= -1) this.show(to); } return false; }
+    const rested = !this.scrub && this.state.item === n - 1; // a flick that arrives here ends here: only a new one, begun at rest, sails on
+    if (!this.scrub) { if (this.move < 1) { this.moveT = Math.min(this.moveT, 1.3); return false; } this.scrub = true; this.q = this.qTo = this.state.item; }
+    const hard = Math.abs(d); if (!this.finger && (this.t - this.wheelAt > 0.3 || Math.sign(d) !== Math.sign(this.way))) { this.root = Math.round(this.q); this.peak = 0; } // one push of the hand goes one thing on, however far it coasts; a wheel that is still being turned when it gets there goes on
+    else if (Math.abs(this.q - this.root) > 0.94 && hard > this.peak * 0.6) { this.root = Math.round(this.q); this.peak = 0; } this.peak = Math.max(this.peak, hard);
+    this.way = d; this.wheelAt = this.t; const to = d > 0 ? Math.min(this.qTo + d, Math.max(this.root + 1, this.qTo)) : Math.max(this.qTo + d, Math.min(this.root - 1, this.qTo));
+    if (this.qTo + d > n - 1 && this.root >= n - 1) { if (this.t - this.last_ > 0.35) this.edge = rested; if (this.edge) this.over = clamp(this.over + d * 0.8, 0, 1); this.last_ = this.t; this.qTo = n - 1; if (this.over >= 1) { this.over = 0; this.scrub = false; this.q = this.qTo = n - 1; this.move = 1; return true; } }
+    else { this.last_ = this.t; this.edge = false; this.over = d < 0 ? 0 : this.over; this.qTo = clamp(to, -1, n - 1); }
+    return false;
+  }
+  /** A finger goes down, or comes up. However far it slides, that is one push. */
+  grip(on: boolean) { this.finger = on; if (on) { this.root = Math.round(this.scrub ? this.q : this.state.item); this.peak = 1e9; } }
+  private finger = false;
+  private stand(n: number, o: Pose) { const I = this.isles.get(this.state.isle!)!, g = I.group.position, s = this.upright(n < 0 ? I.arrive : I.items[n]), wide = this.cam.aspect < 1 && n >= 0 ? 1.42 : 1; o.l.set(g.x + s.l[0], s.l[1], g.z + s.l[2]); o.p.set(g.x + s.p[0], s.p[1], g.z + s.p[2]).sub(o.l).multiplyScalar(wide).add(o.l); if (wide > 1) o.p.y += 0.9; o.fov = s.fov ?? 40; o.dof = s.dof ?? 0; }
+  /** The camera follows the scroll along the road between two shots, and comes to rest at one of them. */
+  private rolling(dt: number) {
+    const idle = this.t - this.wheelAt;
+    if (this.over > 0 && idle > 0.7) this.over = Math.max(0, this.over - dt * 1.6);
+    if (this.scrub) {
+      if (idle > 0.16) { const f = this.qTo - Math.floor(this.qTo), k = this.way > 0 ? 0.08 : 0.92; this.qTo = damp(this.qTo, f > k ? Math.ceil(this.qTo - 1e-6) : Math.floor(this.qTo + 1e-6), 7, dt); }
+      this.q = damp(this.q, this.qTo, 5.5, dt); const near = Math.round(this.q) + 0;
+      if (Math.abs(this.q - near) < 0.0015 && Math.abs(this.qTo - near) < 0.004) { this.q = this.qTo = near; this.scrub = false; }
+      const i = Math.min(Math.floor(this.q), this.sights - 1), f = this.q - i; this.stand(i, this.from); this.stand(Math.min(i + 1, this.sights - 1), this.to); if (!this.scrub) { this.stand(near, this.to); this.stand(near, this.from); }
+      const far = this.from.p.distanceTo(this.to.p) > 75; this.veil = far ? Math.max(0, 1 - Math.abs(f - 0.5) * 3.2) : 0; this.move = this.scrub ? (far ? (f < 0.5 ? f * 0.3 : 1 - (1 - f) * 0.3) : f) : 1; // a long road goes through the fog
+      this.radius = lerp(i < 0 ? 105 : 46, i + 1 < 0 ? 105 : 46, f); this.from_ = i < 0 ? 105 : 46; if (near !== this.state.item) this.set({ item: near }); this.push = damp(this.push, 0, 4, dt); this.shotAt = this.t;
+    } else { this.q = this.state.mode === "isle" ? this.state.item : -1; this.veil = 0; }
+    this.onScroll?.(this.q, this.over, this.way);
+  }
+  private veil = 0; private reach = 1;
   leave() { // take the wheel
+    this.mistTo = 0; this.turning = false; this.fadeRate = 3.4;
     const t = ++this.trip, s = this.ship, id = this.state.mode === "isle" ? this.state.isle : null;
     const cast = () => { this.yaw = 0; this.pitch = 0.16; s.throttle = 11; this.move = 1; this.shotAt = this.t; this.fadeTo = 1; this.set({ mode: "sail", isle: null, item: -1 }); };
     if (!id) return cast();
     this.fadeTo = 0;
     setTimeout(() => { // clear of the reef, bow to open water
       if (t !== this.trip) return; const c = isle(id), m = this.isles.get(id)!.moor, d = Math.hypot(m.x, m.z) || 1, k = 285 / d;
-      s.root.position.set(c.x + m.x * k, 0, c.z + m.z * k); s.heading = Math.atan2(m.x, -m.z); s.speed = 9; s.rudder = 0; this.size(this.sizes.get("sea") ?? 1); cast();
-    }, 480);
+      s.root.position.set(c.x + m.x * k, 0, c.z + m.z * k); s.heading = Math.atan2(m.x, -m.z); s.speed = 9; s.rudder = 0; this.size(this.sizes.get("sea") ?? this.usual); cast();
+    }, 900);
   }
   /** Leans over the side and fishes it out. */
   letter() {
     if (this.state.mode === "letter") return; const t = ++this.trip, far = this.state.mode === "isle" || this.state.mode === "voyage", s = this.ship;
-    this.set({ mode: "letter", isle: null, item: -1, near: null }); this.fadeTo = 0;
-    setTimeout(() => { if (t !== this.trip) return; if (far) { s.root.position.set(0, 0, 0); s.heading = 0.9; this.size(this.sizes.get("sea") ?? 1); } s.speed = Math.min(s.speed, 2); const p = s.root.position; this.bottle.root.position.set(p.x + 21, 0, p.z + 40); void this.bottle.ink().then(() => { if (t !== this.trip) return; this.shotAt = this.t; this.fadeTo = 1; }); }, 480);
+    this.set({ mode: "letter", isle: null, item: -1, near: null }); this.fadeTo = 0; this.mistTo = 0; this.turning = false; this.fadeRate = far ? 3.4 : 5;
+    setTimeout(() => { if (t !== this.trip) return; if (far) { s.root.position.set(0, 0, 0); s.heading = 0.9; this.size(this.sizes.get("sea") ?? this.usual); } s.speed = Math.min(s.speed, 2); const p = s.root.position; this.bottle.root.position.set(p.x + 21, 0, p.z + 40); void this.bottle.ink().then(() => { if (t !== this.trip) return; this.shotAt = this.t; this.fadeTo = 1; }); }, far ? 900 : 700);
   }
-  home() { this.trip++; this.fadeTo = 0; const t = this.trip; setTimeout(() => { if (t !== this.trip) return; const s = this.ship; s.root.position.set(0, 0, 0); s.heading = 0.9; s.speed = s.throttle = 3.2; this.shotAt = this.t; this.move = 1; this.fadeTo = 1; this.size(this.sizes.get("sea") ?? 1); this.set({ mode: "title", isle: null, item: -1, near: null }); }, 500); }
-  drag(dx: number, dy: number) { this.yawV -= dx * 0.0045; this.pitch = clamp(this.pitch + dy * 0.0022, 0.03, 0.75); }
-  pointer(x: number, y: number) { this.look.set(x, y); }
+  home() { this.trip++; this.fadeTo = 0; this.mistTo = 0; this.turning = false; this.fadeRate = 3.4; const t = this.trip; setTimeout(() => { if (t !== this.trip) return; const s = this.ship; s.root.position.set(0, 0, 0); s.heading = 0.9; s.speed = s.throttle = 3.2; this.yaw = this.yawV = 0; this.shotAt = this.t; this.move = 1; this.fadeTo = 1; this.size(this.sizes.get("sea") ?? this.usual); this.set({ mode: "title", isle: null, item: -1, near: null }); }, 900); }
+  /** The picture is pulled round by hand. At sea and in the opening shot you swing round the ship; ashore you turn your head where you stand, all the way round if you like. */
+  drag(dx: number, dy: number) {
+    const m = this.state.mode; if (m === "voyage" || m === "letter") return;
+    if (m === "isle") { const k = (this.cam.fov * Math.PI) / 180 / (this.canvas.clientHeight || 800); this.gaze.vx = dx * k; this.gaze.vy = dy * k; this.gaze.x += dx * k; this.gaze.y = clamp(this.gaze.y + dy * k, -0.9, 0.7); this.gaze.t = this.t; }
+    else { this.yaw -= dx * 0.005; this.yawV = -dx * 0.005; this.pitch = clamp(this.pitch + dy * 0.0022, 0.03, 0.75); this.gaze.t = this.t; }
+  }
+  /** Which way the head is turned from the framing, how fast it is still going, and when it was last touched. */
+  gaze = { x: 0, y: 0, vx: 0, vy: 0, t: -99, held: false };
+  private glance(dt: number) {
+    const g = this.gaze; if (g.held) { g.t = this.t; return; }
+    if (this.t - g.t < 1.2) { g.x += g.vx * dt * 60; g.y = clamp(g.y + g.vy * dt * 60, -0.9, 0.7); g.vx *= Math.exp(-4 * dt); g.vy *= Math.exp(-4 * dt); return; } // a flick carries on a little
+    if (this.t - g.t < 4 && !this.scrub) return; g.vx = g.vy = 0; if (Math.abs(g.x) > Math.PI) g.x -= Math.sign(g.x) * Math.PI * 2; const k = this.scrub ? 3 : 1.1; g.x = damp(g.x, 0, k, dt); g.y = damp(g.y, 0, k, dt); if (Math.abs(g.x) + Math.abs(g.y) < 1e-4) g.x = g.y = 0; // then the shot is found again
+  }
+  pointer(x: number, y: number, touch = false) { this.look.set(x, y); this.hands.move(x, y, touch); }
+  /** Height of the ground under a place in the world, far under the sea where there is none. */
+  ground(x: number, z: number) { return this.ocean.waves.ground(x, z); }
+  dark(k: Record<string, number>) { const i = this.state.isle; return i ? k[isle(i).mood] ?? 0 : 0; }
+  /** What a map needs to know. */
+  get bearings() { const p = this.ship.root.position; return { x: p.x, z: p.z, heading: this.ship.heading, yaw: this.yaw, storm: this.wild.squall }; }
   private ray = new THREE.Raycaster(); private hit = new THREE.Vector2();
   /** Is he under the pointer? Same coordinates as pointer(). */
   onCaptain(x: number, y: number) { if (this.state.mode === "voyage" || this.state.mode === "letter" || this.fade < 0.9) return false; this.ray.setFromCamera(this.hit.set(x, y), this.cam); return captainAt(this.ray.ray); }
@@ -208,11 +273,13 @@ export class World {
   /** Is the drake under the pointer? A stare annoys it, a press annoys it at once. */
   onDrake(x: number, y: number, press = false) { if (this.state.mode !== "isle" || this.state.isle !== "forge" || this.fade < 0.9) return false; this.ray.setFromCamera(this.hit.set(x, y), this.cam); return this.wild.drake.over(this.ray.ray, press); }
 
-  private pick(s: Shot, cut: boolean, secs = 2.6) {
-    const g = this.isles.get(this.state.isle!)!.group.position, wide = this.cam.aspect < 1 ? 1.42 : 1; // stand further back on a phone held upright
+  /** The same shot for a phone held upright, where it has one of its own. */
+  private upright(s: Shot) { return this.cam.aspect < 0.8 && s.tall ? { ...s, ...s.tall } : s; }
+  private pick(shot: Shot, cut: boolean, secs = 2.6) {
+    const I = this.isles.get(this.state.isle!)!, g = I.group.position, s = this.upright(shot), wide = this.cam.aspect < 1 && shot !== I.arrive ? 1.42 : 1; // stand further back on a phone held upright
     this.from.p.copy(this.now.p).lerp(this.now.l, this.push); this.from.l.copy(this.now.l); this.push = 0; this.from_ = this.radius; this.from.fov = this.now.fov; this.from.dof = this.now.dof;
-    this.to.l.set(g.x + s.l[0], s.l[1], g.z + s.l[2]); this.to.p.set(g.x + s.p[0], s.p[1], g.z + s.p[2]).sub(this.to.l).multiplyScalar(s === this.isles.get(this.state.isle!)!.arrive ? 1 : wide).add(this.to.l); if (wide > 1 && s !== this.isles.get(this.state.isle!)!.arrive) this.to.p.y += 0.9; this.to.fov = s.fov ?? 40; this.to.dof = s.dof ?? 0;
-    this.move = cut ? 1 : 0; this.moveT = secs; this.shotAt = this.t;
+    this.to.l.set(g.x + s.l[0], s.l[1], g.z + s.l[2]); this.to.p.set(g.x + s.p[0], s.p[1], g.z + s.p[2]).sub(this.to.l).multiplyScalar(wide).add(this.to.l); if (wide > 1) this.to.p.y += 0.9; this.to.fov = s.fov ?? 40; this.to.dof = s.dof ?? 0;
+    this.move = cut ? 1 : 0; this.moveT = secs; this.shotAt = this.t; this.over = 0; if (cut) { this.scrub = false; this.gaze.x = this.gaze.y = this.gaze.vx = this.gaze.vy = 0; } else this.gaze.t = -99;
   }
 
   // ---- every frame
@@ -278,32 +345,35 @@ export class World {
     this.lookNow.lerp(this.look, 1 - Math.exp(-2.4 * dt));
     let stiff = 2.2; const wantP = this.fv, wantL = this.tl;
     if (m === "title") { // low, into the sun, ship crossing it
-      const a = 0.12 * Math.sin(this.t * 0.06) + 0.18; const far = narrow > 1 ? 112 : 66; wantP.set(p.x + Math.sin(a) * far, 3.4, p.z + Math.cos(a) * far); wantL.set(p.x - (narrow > 1 ? 1 : 13), 10.5 - (narrow > 1 ? 5.5 : 0), p.z); n.fov = damp(n.fov, 40, 2, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 1.4;
+      if (!this.gaze.held) this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-(this.gaze.held ? 14 : 5) * dt); if (!this.gaze.held && this.t - this.gaze.t > 4) { if (Math.abs(this.yaw) > Math.PI) this.yaw -= Math.sign(this.yaw) * Math.PI * 2; this.yaw = damp(this.yaw, 0, 0.8, dt); } else if (this.gaze.held) this.gaze.t = this.t;
+      const a = 0.12 * Math.sin(this.t * 0.06) + 0.18 + this.yaw; const far = narrow > 1 ? 112 : 66; wantP.set(p.x + Math.sin(a) * far, 3.4, p.z + Math.cos(a) * far); { const o = narrow > 1 ? 1 : this.cam.aspect > 1.9 ? 17 : 13; wantL.set(p.x - Math.cos(a) * o, 10.5 - (narrow > 1 ? 5.5 : 0), p.z + Math.sin(a) * o); } n.fov = damp(n.fov, 40, 2, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : this.t - this.gaze.t < 4 ? 6 : 1.4;
     } else if (m === "letter") { // on its level, left of the page that opens, the ship out of focus behind it
       const b = this.bottle.root.position; if (narrow > 1) { wantP.set(b.x + 0.9, b.y + 0.95, b.z + 3.9); wantL.set(b.x, b.y - 0.1, b.z); } else { wantP.set(b.x + 0.8, b.y + 0.52, b.z + 2.1); wantL.set(b.x + 0.7, b.y + 0.14, b.z); } n.fov = damp(n.fov, 40, 2, dt); n.dof = 1.5; stiff = T < 0.1 ? 1e3 : 5;
       n.p.lerp(wantP, 1 - Math.exp(-stiff * dt)); n.l.lerp(wantL, 1 - Math.exp(-stiff * dt)); this.cam.position.copy(n.p); this.cam.position.y = Math.max(n.p.y, this.ocean.waves.height(n.p.x, n.p.z) + 0.4); this.cam.lookAt(n.l); this.finishCam(); return;
     } else if (m === "sail") {
-      this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-7 * dt); if (Math.abs(this.steer) + this.keys.size > 0 && !this.wild.look) this.yaw = damp(this.yaw, 0, 0.7, dt);
+      if (!this.gaze.held) this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-(this.gaze.held ? 14 : 5) * dt); if (Math.abs(this.steer) + this.keys.size > 0 && !this.wild.look) this.yaw = damp(this.yaw, 0, 0.7, dt);
       const L = this.wild.look; if (L && Math.abs(this.yawV) < 0.004) { const q = turn(s.heading, Math.atan2(L.x - p.x, -(L.z - p.z))); this.yaw = damp(this.yaw, clamp(q - Math.sign(q) * (this.cam.aspect < 1 ? 0.4 : 0.8), -1.7, 1.7), 1.1, dt); } // turn to look, keeping our own masts out of the way
-      const a = s.heading + this.yaw + Math.PI, d = 58 * narrow, c = Math.cos(this.pitch); wantP.set(p.x + Math.sin(a) * d * c, 5 + Math.sin(this.pitch) * d, p.z - Math.cos(a) * d * c); wantL.set(p.x + s.fx * 16, 11, p.z + s.fz * 16); n.fov = damp(n.fov, 46 + s.speed * 0.3, 1.5, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 3;
+      const a = s.heading + this.yaw + Math.PI, d = 58 * narrow * (this.zoom = damp(this.zoom, this.reach, 5, dt)), c = Math.cos(this.pitch); wantP.set(p.x + Math.sin(a) * d * c, 5 + Math.sin(this.pitch) * d, p.z - Math.cos(a) * d * c); wantL.set(p.x + s.fx * 16, 11, p.z + s.fz * 16); n.fov = damp(n.fov, 46 + s.speed * 0.3, 1.5, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 3;
     } else if (m === "voyage") { // two set-ups: close along the hull, then wide off the bow
       if (T < 2.1) { sh(-27, 17, 5.2, wantP); sh(30, -3, 9, wantL); n.fov = damp(n.fov, 50, 3, dt); } else { sh(58, 30, 2.6, wantP); sh(0, 0, 11, wantL); n.fov = damp(n.fov, 34, 30, dt); }
       stiff = T < 0.1 || (T > 2.1 && T < 2.2) ? 1e3 : 4; n.dof = 0;
     } else {
-      this.move = Math.min(1, this.move + dt / this.moveT);
+      if (this.scrub) this.rolling(dt); else { this.move = Math.min(1, this.move + dt / this.moveT); this.rolling(dt); }
+      this.glance(dt);
       const k = ease(this.move), lift = Math.sin(k * Math.PI) ** 2 * Math.min(5, this.from.p.distanceTo(this.to.p) * 0.05);
       n.p.lerpVectors(this.from.p, this.to.p, k); n.p.y += lift;
       // turn the head at an even rate, instead of chasing a point that rushes past
       const A = this.tl.subVectors(this.from.l, this.from.p), a0 = Math.atan2(A.x, A.z), d0 = A.length(), e0 = Math.asin(A.y / d0), B = this.tr.subVectors(this.to.l, this.to.p), d1 = B.length(), e1 = Math.asin(B.y / d1), a = a0 + turn(a0, Math.atan2(B.x, B.z)) * k, e = lerp(e0, e1, k), D_ = lerp(d0, d1, k);
       n.l.set(n.p.x + Math.sin(a) * Math.cos(e) * D_, n.p.y + Math.sin(e) * D_, n.p.z + Math.cos(a) * Math.cos(e) * D_);
       n.fov = lerp(this.from.fov, this.to.fov, k); n.dof = lerp(this.from.dof, this.to.dof, k);
-      if (this.move >= 1 || this.calm) { n.p.copy(this.to.p); n.l.copy(this.to.l); n.fov = this.to.fov; n.dof = this.to.dof; }
+      if (this.move >= 1 || (this.calm && !this.scrub)) { n.p.copy(this.to.p); n.l.copy(this.to.l); n.fov = this.to.fov; n.dof = this.to.dof; }
       // hand-held, and leaning a little towards the pointer
-      const D = n.p.distanceTo(n.l), w = this.calm ? 0 : D * 0.012, right = this.tr.subVectors(n.l, n.p).cross(this.cam.up).normalize(), push = (this.push = this.calm ? 0 : 0.057 * (1 - Math.exp(-T * 0.045)));
+      const D = n.p.distanceTo(n.l), w = this.calm ? 0 : D * 0.012, right = this.tr.subVectors(n.l, n.p).cross(this.cam.up).normalize(), push = this.scrub ? this.push : (this.push = this.calm ? 0 : damp(this.push, 0.057 * (1 - Math.exp(-T * 0.045)), 6, dt));
       this.cam.position.copy(n.p).lerp(n.l, push).addScaledVector(right, Math.sin(this.t * 0.31) * w + this.lookNow.x * D * (this.calm ? 0 : 0.035)); this.cam.position.y += Math.sin(this.t * 0.43) * w * 0.6 - this.lookNow.y * D * (this.calm ? 0 : 0.02);
       const isl = this.state.isle!, c = isle(isl), floor = Math.max(this.land.at(isl, this.cam.position.x - c.x, this.cam.position.z - c.z), 0) + 0.7; this.cam.position.y = Math.max(this.cam.position.y, floor, this.ocean.waves.height(this.cam.position.x, this.cam.position.z) + 0.45);
-      this.cam.lookAt(n.l); this.finishCam(); return;
+      this.cam.lookAt(n.l); if (this.gaze.x || this.gaze.y) { this.cam.rotateOnWorldAxis(this.cam.up, this.gaze.x); this.cam.rotateX(this.gaze.y); } this.finishCam(); return;
     }
+    if (m === "title") this.rolling(dt);
     const q = 1 - Math.exp(-stiff * dt);
     // follow the ship exactly, ease only the framing
     this.tr.set(s.fx * s.speed * dt, 0, s.fz * s.speed * dt); n.p.add(this.tr).lerp(wantP, q); n.l.add(this.tr).lerp(wantL, q);
@@ -311,16 +381,20 @@ export class World {
     this.cam.lookAt(n.l); if (!this.calm) this.cam.rotateZ(Math.sin(this.t * 0.5) * 0.006 + s.rudder * 0.012);
     this.finishCam();
   }
+  private zoom = 1;
   private tl = new THREE.Vector3(); private tr = new THREE.Vector3();
   /** The log is open on the right, so the picture makes room. */
   reading = false; private sx = 0; private sy = 0;
   private finishCam() {
-    const n = this.now, w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1, item = this.state.mode === "isle" && this.state.item >= 0, wide = this.cam.aspect > 1.2; // the words stand bottom left, so the subject stands right of centre
-    const tx = !wide ? 0 : this.reading ? 0.17 : item ? -0.115 : 0, ty = item ? (wide ? 0.05 : this.reading ? 0 : 0.13) : 0, k = this.fade < 0.05 ? 1 : 0.045; this.sx += (tx - this.sx) * k; this.sy += (ty - this.sy) * k;
+    const n = this.now, w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1, item = this.state.mode === "isle" && this.state.item >= 0, wide = this.cam.aspect > 1.2, low = wide && h < 500; /* a phone on its side */ // the words stand bottom left, so the subject stands right of centre
+    const tx = !wide ? 0 : this.reading ? 0.17 : item ? -0.115 : 0, ty = item ? (low ? 0.02 : wide ? 0.05 : this.reading ? 0 : 0.13) : 0, k = this.fade < 0.05 ? 1 : 0.045; this.sx += (tx - this.sx) * k; this.sy += (ty - this.sy) * k;
     this.cam.fov = n.fov; if (Math.abs(this.sx) + Math.abs(this.sy) > 0.0005) this.cam.setViewOffset(w, h, this.sx * w, this.sy * h, w, h); else if (this.cam.view) this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); this.post.dof = this.quality === "high" ? n.dof * 0.5 : 0; this.post.focus = this.cam.position.distanceTo(n.l);
   }
 
+  /** The fog bank: how thick, how thick it means to be, and how far the weather has turned inside it. */
+  private mist = 0; private mistTo = 0; private fadeRate = 2.2; private turning = false; private skyFrom: MoodName = "gold"; private skyTo: MoodName = "gold"; private skyK = 1; private skyHold = false;
   private weather() {
+    if (this.state.mode === "voyage") { if (!this.skyHold) this.sky.set(this.skyFrom, this.skyTo, THREE.MathUtils.smoothstep(this.skyK, 0, 1)); return; }
     const s = this.state; if (s.mode === "isle" && s.isle) { const m = isle(s.isle).mood; this.sky.set(m, m, 1); return; }
     const p = this.ship.root.position; let best = 0, m: MoodName = "gold";
     for (const i of ISLES) { if (!this.isles.has(i.id)) continue; const k = 1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - i.x, p.z - i.z), 290, 600); if (k > best) { best = k; m = i.mood; } }
@@ -329,7 +403,7 @@ export class World {
   }
 
   step(dt: number) {
-    this.t += dt; U.uTime.value = this.t;
+    this.t += dt; U.uTime.value = this.t; this.ocean.waves.close = this.state.mode === "letter";
     const s = this.ship, h = this.hold;
     if (!h) this.helm(dt);
     s.still = this.calm; s.glow.value = (1.5 / this.sky.now.exposure) * (1 - THREE.MathUtils.smoothstep(U.uSunDir.value.y, 0.3, 0.48)); // nobody lights a lamp at noon
@@ -342,7 +416,7 @@ export class World {
     o.waves.sea.value = damp(o.waves.sea.value, m.sea, this.fade < 0.05 ? 1e3 : 0.8, dt);
     o.u.uDeep.value.fromArray(m.deep); o.u.uScat.value.fromArray(m.scat); o.u.uShal.value.fromArray(m.shal); o.u.uGlow.value = m.glow; o.u.uClear.value = m.clear;
     o.update(this.t, dt, { x: s.root.position.x, z: s.root.position.z, fx: s.fx, fz: s.fz, speed: s.speed });
-    const at = this.state.mode === "isle" && !h && this.move >= 1 && this.fade > 0.5 ? this.state.isle : null, I = at ? this.isles.get(at) : undefined, shut = !!(this.state.item < 0 ? I?.arrive : I?.items[this.state.item])?.shut;
+    const at = this.state.mode === "isle" && !h && this.move >= 1 && this.fade > 0.5 ? this.state.isle : null, I = at ? this.isles.get(at) : undefined, shut = Math.abs(this.gaze.x) < 0.02 && !!(this.state.item < 0 ? I?.arrive : I?.items[this.state.item])?.shut;
     { const c = this.cam.matrixWorld.elements, dx = s.root.position.x - c[12], dz = s.root.position.z - c[14], n = Math.hypot(c[0], c[2]) || 1, x = Math.abs(dx * c[0] + dz * c[2]) / n, z = (dx * c[2] - dz * c[0]) / n, a = Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect); s.root.visible = !(shut && x * Math.cos(a) - z * Math.sin(a) > 27); } // moored out of the picture: its shadow and its reflection cost as much as the ship
     const lone = this.state.mode === "isle" && !h && this.state.isle && this.isles.get(this.state.isle)?.alone ? this.state.isle : null;
     for (const i of this.isles.values()) {
@@ -351,8 +425,8 @@ export class World {
       this.far(i.id, d); if (i.group.visible !== show) i.group.visible = show; // further off, only the land itself is drawn
       if (show) i.update?.(this.t, dt, this.state.isle === i.id ? this.state.item : -1, this.cam.position);
     }
-    if (!this.isles.get("fort")?.near) U.uFlash.value = 0; else if (U.uFlash.value > 1.1 && !this.bolt) { this.bolt = true; this.sound.thunder(); } else if (U.uFlash.value < 0.1) this.bolt = false;
-    this.scene.environmentIntensity = 1 + (this.isles.get("fort")?.near ? U.uFlash.value * 3 : 0); // lightning lights the stone as well as the air
+    if (!this.isles.get("fort")?.near || (this.state.mode === "isle" && this.state.isle !== "fort")) U.uFlash.value = 0; /* its lightning is its own: at noon in the lagoon it was only a flicker */ else if (U.uFlash.value > 1.1 && !this.bolt) { this.bolt = true; this.sound.thunder(); } else if (U.uFlash.value < 0.1) this.bolt = false;
+    this.scene.environmentIntensity = 1 + U.uFlash.value * 3; // lightning lights the stone as well as the air
     { // the bottle drifts across the opening shot, and round again
       const b = this.bottle, q = b.root.position; if (this.state.mode === "title") { const v = this.tl.copy(q).project(this.cam); if (v.z > 1 || Math.abs(v.x) > 1.35 || Math.hypot(q.x - this.cam.position.x, q.z - this.cam.position.z) > 90) { const p = s.root.position; q.set(p.x + 8 + s.fx * 9, 0, p.z + 41 + s.fz * 9); } } b.root.visible = this.state.mode !== "isle"; if (b.root.visible) b.update(this.t, o.waves); else b.lie.setX(1e6); }
     if (!h) this.wild.update(this.t, dt, s, o.waves, this.cam, this.state.mode, this.state.isle, this.calm);
@@ -362,9 +436,12 @@ export class World {
     if (this.aboard && (this.fade < 0.05 || this.t - this.shotAt < 0.05)) this.aboard.visible = this.state.mode !== "isle"; // changes behind a fade or a cut
     updateCrew(this.t, this.cam, this.calm, this.quality === "low");
     this.lights.update(this.cam.position, h ? this.tl.set(...h.l) : this.now.l, dt);
-    this.radius = h?.shadow ?? (inIsle ? lerp(this.from_, this.state.item < 0 ? 105 : 46, ease(this.move)) : 52);
+    if (!h) this.hands.update(dt);
+    this.radius = h?.shadow ?? (this.scrub ? this.radius : inIsle ? lerp(this.from_, this.state.item < 0 ? 105 : 46, ease(this.move)) : 52);
     this.sky.update(f, this.radius);
-    this.fade = damp(this.fade, this.fadeTo, 7, dt); this.post.fade = clamp(this.fade * 1.04 - 0.02, 0, 1);
+    this.fade = damp(this.fade, this.fadeTo, this.fadeRate, dt); if (Math.abs(this.fade - this.fadeTo) < 0.004) this.fade = this.fadeTo;
+    this.mist = damp(this.mist, this.mistTo, 0.9, dt); if (this.turning) this.skyK = Math.min(1, this.skyK + dt / 3.4 * clamp(this.mist * 2.4 - 0.3, 0, 1));
+    this.post.bank = 1 - (1 - Math.max(this.mist, this.veil)) * (1 - ease(clamp(1 - this.fade, 0, 1)));
     this.sound.update(m, s.speed, this.t);
     this.pins();
   }
@@ -382,57 +459,54 @@ export class World {
     this.onPins(out);
   }
 
-  private beat = 0; private lastR = 0;
+  private blink = 0; private beat = 0; private lastR = 0;
   draw() {
     const { r, scene, cam, ocean } = this;
     cam.updateMatrixWorld();
     updateLod(cam.position);
+    scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; // once, for the mirror and the picture both
     this.sky.dome.visible = ocean.mesh.visible = false;
-    ocean.reflect(scene, cam);
+    ocean.reflect(scene, cam, this.scale < 0.6 && !!(this.blink ^= 1) && this.fade > 0.99 && this.t - this.shotAt > 0.1);
     this.sky.dome.visible = ocean.mesh.visible = true;
-    r.shadowMap.autoUpdate = false; const s = this.ship, rest = this.state.mode === "isle" && !/yard|pages|fort/.test(this.state.isle!) && !this.hold && this.move >= 1 && this.fade > 0.99 && (s.speed < 0.25 || !s.root.visible) && this.radius === this.lastR;
+    r.shadowMap.autoUpdate = false; const s = this.ship, rest = this.state.mode === "isle" && !/yard|pages|fort/.test(this.state.isle!) && !this.hold && this.move >= 1 && this.fade > 0.99 && (s.speed < 0.25 || !s.root.visible) && this.radius === this.lastR && !this.gaze.x;
     r.shadowMap.needsUpdate = !rest || ++this.beat % 3 === 0; this.lastR = this.radius; // every frame while anything is under way, or a hull moves past its own shadow and goes dark; at anchor nothing gets far in three, except the shadows of a whole wood under a low sun
+    this.post.jitter(cam);
     r.setRenderTarget(this.post.scene);
     r.clear();
-    r.render(scene, cam);
-    this.post.render(cam, this.sky.now, this.sky.sun);
+    r.render(scene, cam); scene.matrixWorldAutoUpdate = true;
+    this.post.render(cam, this.sky.now, this.sky.sun, s.body);
   }
 
   /**
-   * Drops the resolution, never the frame rate. Counts slow frames, since a median hides one stutter in three.
-   * Each place remembers its own size. It is set behind the fade, and can only fall while you are looking.
+   * Two sizes, two rhythms. A place that can't keep up at the usual size is tried once at the small one. If that isn't enough either
+   * it goes back to the good picture at an even thirty: every frame held as long as the last looks smoother than sixty with holes in it.
+   * A screen already held to thirty by a battery saver gains nothing from any of this, and is left alone.
    */
   private judge(gap: number) {
-    const k = this.state.mode === "isle" ? this.state.isle! : "sea", floor = this.quality === "high" ? 0.5 : 0.75;
-    if (this.fade < 0.95 || gap > 250 || this.isles.size < ISLES.length) return; // unpacking isn't sailing
-    if (k !== this.place) { this.place = k; this.gaps.length = 0; }
-    const g = this.gaps; g.push(gap); if (g.length < 36) return;
-    const slow = g.filter((x) => x > 21).length / g.length, s = this.scale; g.length = 0; this.sizes.set(k, s);
-    if (slow > 0.18 && s <= floor + 0.01 && this.lean < 2) { this.lean++; this.post.lean = this.lean; this.resize(); return; } // a laptop with no fan slows down as it warms: past the smallest picture, the screen's own share of the work goes too
-    if (slow > 0.18) { const v = Math.max(floor, s - (slow > 0.5 ? 0.16 : 0.08)); this.sizes.set(k, v); this.size(v); }
-    else if (slow < 0.02 && s < 1) this.sizes.set(k, Math.min(1, s + 0.08)); // for next time
+    const k = this.state.mode === "isle" ? this.state.isle! : "sea";
+    if (this.fade < 0.95 || gap > 250 || this.isles.size < ISLES.length || document.hidden) return; // unpacking isn't sailing
+    if (k !== this.place) { this.place = k; this.gaps.length = 0; this.twice = false; this.half = this.halves.has(k); }
+    const g = this.gaps; if (this.sizes.has(k)) return; g.push(gap); if (g.length < 110) return;
+    const v = g.slice(40), mean = v.reduce((a, b) => a + b, 0) / v.length, slow = v.filter((x) => x > 21).length / v.length; g.length = 0; // the first second still belongs to whatever has just been unpacked or changed
+    const small = this.scale < this.least + 0.01;
+    if (slow < (small ? 0.16 : 0.1)) { this.sizes.set(k, this.scale); if (small) this.first = this.least; } // what one island needed, the next will too: nobody has to watch it found out again
+    else if (small && !this.twice) this.twice = true; // one bad stretch may be anything: ask again before giving up on sixty
+    else if (!small) this.size(this.least);
+    else { this.first = this.least; this.sizes.set(k, mean > 40 ? this.least : this.usual); this.size(this.sizes.get(k)!); if (mean < 31) { this.halves.add(k); this.half = true; } }
   }
-  /**
-   * First visit: go by how long the opening shot took this machine. Each place costs so much however small it is drawn,
-   * and so much more by the pixel. Both were measured against that shot.
-   */
-  private guess(id: IsleId | "sea") {
-    const [fixed, px] = COST[id] ?? [0.5, 0.7], left = 19.5 / this.bench - fixed; // both halves of a frame overlap, so 19.5 here still shows every 16.7
-    return clamp(Math.sqrt(Math.max(0.01, left / px)), this.quality === "high" ? 0.5 : 0.75, 1);
-  }
-  /** 0 to 2: how much of the lens has been given up to a hot or a small machine. It stays given up for the visit. */
-  private lean = 0;
-  private bench = 5;
+  private twice = false; private usual = 0.75; private first = 0.75; private half = false; private halves = new Set<string>(); private odd = false;
+  private get least() { return this.quality === "high" ? 0.48 : 0.75; }
   private time() { // the GPU's own time for a frame, since a screen only ever shows 16.7
     const gl = this.r.getContext(), px = new Uint8Array(4), go = () => { this.step(1 / 60); this.draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
-    go(); go(); let best = 99; for (let i = 0; i < 4; i++) { const t = performance.now(); go(); best = Math.min(best, performance.now() - t); } this.bench = best; this.sizes.set("sea", this.guess("sea")); this.size(this.guess("sea"));
+    this.size(this.usual); go(); go(); let best = 99; for (let i = 0; i < 4; i++) { const t = performance.now(); go(); best = Math.min(best, performance.now() - t); }
+    this.usual = this.quality === "low" ? (best < 14 ? 1 : 0.8) : best < 7 ? 0.85 : 0.75; this.canvasMax = best < 7 ? 3.2e6 : 2e6; this.scale = this.first = this.usual; this.resize();
   }
   private size(v: number) { if (Math.abs(v - this.scale) > 0.01) { this.scale = v; this.resize(); } }
-  private gaps: number[] = []; private sizes = new Map<string, number>(); private place = "sea";
+  private canvasMax = 2e6; private gaps: number[] = []; private sizes = new Map<string, number>(); private place = "";
 
   start() {
     const f = (now: number) => {
-      this.raf = requestAnimationFrame(f);
+      this.raf = requestAnimationFrame(f); if (this.half && (this.odd = !this.odd)) return;
       const gap = now - this.last, dt = Math.min(0.08, gap / 1000 || 0.016);
       this.last = now;
       if (this.paused) return;

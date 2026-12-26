@@ -115,7 +115,7 @@ export class Ship {
             float tar=smoothstep(2.75,2.3,hp.y+.5*(n-.5)), weed=smoothstep(2.35,1.5,hp.y+1.1*(n-.5)); vec3 c=vec3(.034,.029,.024)*(.45+1.5*n+.9*min(lum,.6)); c=mix(c,vec3(.03,.043,.016)*(.5+1.5*m),weed*.8); c=mix(c,vec3(.24,.23,.19),smoothstep(.71,.8,m+.12*(n-.5))*weed*.7); diffuseColor.rgb=mix(diffuseColor.rgb,c,tar); metalnessFactor*=1.-tar;
             float wet=1.-smoothstep(.1,.35+1.5*n*n,up); diffuseColor.rgb*=1.-.55*wet; roughnessFactor=mix(mix(roughnessFactor,.8,tar),.2,wet*.85); }` : ""}`)
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-          if(pane>0.){ float who=h12(floor(vec2(hp.x*1.05+.5,hp.y*.55))+floor(hp.z*.5)), top=smoothstep(8.2,8.4,hp.y); totalEmissiveRadiance+=vec3(1.,.44,.13)*pane*uLamp*(.5+.85*vn(hp.xy*vec2(3.1,2.3)+hp.z*2.))*mix(step(.24,who)*(.25+.5*who)*(.8+.2*sin(uTime*(1.1+who)+who*40.)),2.6+.35*sin(uTime*9.1+hp.x)*sin(uTime*5.3),top); }`);
+          if(pane>0.){ float who=h12(floor(vec2(hp.x*1.05+.5,hp.y*.55))+floor(hp.z*.5)), top=smoothstep(8.2,8.4,hp.y); totalEmissiveRadiance+=vec3(1.,.44,.13)*pane*uLamp*(.5+.85*vn(hp.xy*vec2(3.1,2.3)+hp.z*2.))*mix(step(.24,who)*(.25+.5*who)*(.92+.08*sin(uTime*(.6+.5*who)+who*40.)),2.6+.1*sin(uTime*4.1+hp.x)*sin(uTime*2.3),top); }`);
       }, "hull" + (low(name) ? 1 : 0));
     });
     g.rotation.y = Math.PI; // the scan faces +z
@@ -132,6 +132,8 @@ export class Ship {
 
   /** Is the pointer on her? One box for the hull, one for the masts and canvas. */
   under(ray: THREE.Ray) { const r = LOCAL.copy(ray).applyMatrix4(this.hull.value); return r.intersectsBox(HULL) || r.intersectsBox(MASTS); }
+  /** Heels her over: a gun has gone off on one side. */
+  kick(side: number) { this.vr += side * 0.05; }
   get fx() { return Math.sin(this.heading); }
   get fz() { return -Math.cos(this.heading); }
 
@@ -155,7 +157,7 @@ export class Ship {
     // what the hull, the canvas and the flag need to know
     this.body.updateWorldMatrix(true, false); this.hull.value.copy(this.body.matrixWorld).invert(); this.line.value.set(mid, (bow - stern) / 28, ((bow + stern) / 2 - mid) / 196, (star - port) / 10);
     this.fill.value = damp(this.fill.value, clamp(this.speed / 13, 0, 1.4) * 1.1 - 0.45 - Math.abs(this.rudder) * 0.35, 0.9, dt); this.luff.value = damp(this.luff.value, this.still ? 0 : clamp(Math.abs(this.rudder) * 0.9 + (this.speed < 1 ? 0.12 : 0), 0, 1), 1.4, dt);
-    for (const l of this.lamps) { if (l.userData.flicker) { l.userData.flicker(t, this.glow.value); l.children[1].visible = false; } else (l as THREE.Sprite).material.opacity = 0.86 + 0.14 * Math.sin(t * 9.1 + l.position.x) * Math.sin(t * 5.3); }
+    for (const l of this.lamps) { if (l.userData.flicker) { l.userData.flicker(t, this.glow.value); l.children[1].visible = false; } else (l as THREE.Sprite).material.opacity = 0.96 + 0.04 * Math.sin(t * 4.1 + l.position.x) * Math.sin(t * 2.3); }
     if (this.flag) { // the wind comes over the quarter, where the sails say it does, and is slower to turn than she is
       const want = this.heading + 0.5, d = Math.atan2(Math.sin(want - this.wind), Math.cos(want - this.wind)); this.wind += Math.abs(d) > 0.7 ? d : d * (1 - Math.exp(-0.8 * dt)); const w = 6.5 + this.speed * 0.25 + (this.still ? 0 : 1.2 * Math.sin(t * 0.37)), M = this.body.matrixWorld, h = this.head, R = this.flag;
       this.a.set(h.x, h.y - 0.25, h.z).applyMatrix4(M).sub(p); this.b.set(h.x, h.y - 0.25 - R.h, h.z).applyMatrix4(M).sub(p); R.step(dt, t, this.a, this.b, Math.sin(this.wind) * w, -Math.cos(this.wind) * w, this.heading, this.still ? 0.35 : 1);

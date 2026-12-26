@@ -38,5 +38,17 @@ export class Sound {
     const c = this.ctx; if (!c || !this.on) return;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), n = c.currentTime + 0.5 + Math.random(); s.buffer = this.noise!; f.type = "lowpass"; f.frequency.setValueAtTime(420, n); f.frequency.exponentialRampToValueAtTime(60, n + 3.4); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(1.7, n + 0.09); g.gain.exponentialRampToValueAtTime(0.001, n + 4); s.connect(f).connect(g).connect(this.out!); s.start(n, Math.random() * 3, 4.2);
   }
+  /** A gun, near. */
+  boom() {
+    const c = this.ctx; if (!c || !this.on) return; const n = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), o = c.createOscillator(), h = c.createGain();
+    s.buffer = this.noise!; f.type = "lowpass"; f.frequency.setValueAtTime(1500, n); f.frequency.exponentialRampToValueAtTime(90, n + 0.9); g.gain.setValueAtTime(1.5, n); g.gain.exponentialRampToValueAtTime(0.001, n + 1.5); s.connect(f).connect(g).connect(this.out!); s.start(n, Math.random() * 3, 1.6);
+    o.frequency.setValueAtTime(95, n); o.frequency.exponentialRampToValueAtTime(34, n + 0.35); h.gain.setValueAtTime(0.9, n); h.gain.exponentialRampToValueAtTime(0.001, n + 0.6); o.connect(h).connect(this.out!); o.start(n); o.stop(n + 0.65);
+  }
+  /** Something small and heavy going into the water. Lower is bigger. */
+  plop(pitch = 1, loud = 0.35) {
+    const c = this.ctx; if (!c || !this.on) return; const n = c.currentTime, o = c.createOscillator(), g = c.createGain(), s = c.createBufferSource(), f = c.createBiquadFilter(), h = c.createGain();
+    o.frequency.setValueAtTime(260 * pitch, n); o.frequency.exponentialRampToValueAtTime(620 * pitch, n + 0.09); g.gain.setValueAtTime(0.0001, n); g.gain.linearRampToValueAtTime(loud * 0.4, n + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, n + 0.16); o.connect(g).connect(this.out!); o.start(n); o.stop(n + 0.18);
+    s.buffer = this.noise!; f.type = "bandpass"; f.frequency.value = 1500 * pitch; f.Q.value = 0.6; h.gain.setValueAtTime(loud, n + 0.03); h.gain.exponentialRampToValueAtTime(0.001, n + 0.4 / Math.sqrt(pitch)); s.connect(f).connect(h).connect(this.out!); s.start(n + 0.03, Math.random() * 3, 0.9);
+  }
   dispose() { void this.ctx?.close(); }
 }

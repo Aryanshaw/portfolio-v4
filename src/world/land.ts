@@ -90,7 +90,7 @@ export class Land {
   }
 
   private async build(id: IsleId, Q: number) {
-    const g = await this.grid(id, Q), p = G[id], mat = new THREE.MeshStandardMaterial({ roughness: 1 }); mat.userData.rim = 0.12;
+    const g = await this.grid(id, Q), p = G[id], mat = new THREE.MeshStandardMaterial({ roughness: 1 }); mat.userData.rim = 0.12; mat.userData.matt = 0.5;
     const u = {
       tS: { value: texture(`/t/${p.sand}.webp`, true) }, tSn: { value: texture(`/t/${p.sand}_n.webp`) }, tR: { value: texture(`/t/${p.rock}.webp`, true) }, tRn: { value: texture(`/t/${p.rock}_n.webp`) }, tT: { value: texture(`/t/${p.top}.webp`, true) }, tTn: { value: texture(`/t/${p.top}_n.webp`) },
       cS: { value: new THREE.Vector3(...p.sandTint) }, cR: { value: new THREE.Vector3(...p.rockTint) }, cT: { value: new THREE.Vector3(...p.topTint) }, uH: { value: this.depth }, uC: { value: new THREE.Vector3(ISLES[ISLES.findIndex((i) => i.id === id)].x, ISLES[ISLES.findIndex((i) => i.id === id)].z, ISLES.findIndex((i) => i.id === id)) }, uBe: { value: new THREE.Vector4(p.beach, p.topAmt, p.lava ?? 0, p.rockSat ?? 1) },
@@ -103,36 +103,32 @@ export class Land {
           varying float vAo; varying vec3 vWn; uniform sampler2D tS,tSn,tR,tRn,tT,tTn; uniform vec3 cS,cR,cT; uniform vec4 uBe; uniform highp sampler2DArray uH; uniform vec3 uC; vec3 gN;
           float hh(vec2 q){ return texture(uH,vec3((q-uC.xy)/480.+.5,uC.z)).r; } float gR; vec3 gE;
           vec3 un(vec3 t){ vec2 n=t.xy*2.-1.; return vec3(n,sqrt(max(0.,1.-dot(n,n)))); }`)
-        .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>
-          // only wet ground shines: dry ground skips the highlight sums
-          void RE_Land(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 c,const in PhysicalMaterial m,inout ReflectedLight r){ if(m.roughness<.5) RE_Direct_Physical(l,p,n,v,c,m,r); else r.directDiffuse+=saturate(dot(n,l.direction))*l.color*RECIPROCAL_PI*m.diffuseColor; }
-          #undef RE_Direct
-          #define RE_Direct RE_Land`)
         .replace("#include <map_fragment>", `
-          { vec3 P=vAirPos; vec2 e=vec2(.95,0.); vec3 W=normalize(vec3(hh(P.xz-e)-hh(P.xz+e),1.9,hh(P.xz-e.yx)-hh(P.xz+e.yx))); float dist=length(cameraPosition-P);
-            float n1=fbm(P.xz*.035), n2=fbm(P.xz*.21+7.), n3=vn(P.xz*1.7);
-            // rock, seen from three sides so cliffs don't smear
-            vec3 b=pow(abs(W),vec3(5.)); b/=b.x+b.y+b.z; float k=.085; vec3 jag=vec3(fbm(P.zy*.33),0.,fbm(P.xy*.33+5.))-.47; W=normalize(W+(1.-smoothstep(.6,.85,W.y))*(jag*.9+vec3(0.,.35*(fbm(vec2(P.y*.5,P.x*.12+P.z*.12))-.45),0.)));
-            vec3 rc=texture2D(tR,P.zy*k).rgb*b.x+texture2D(tR,P.xz*k).rgb*b.y+texture2D(tR,P.xy*k).rgb*b.z;
-            vec3 rf=texture2D(tR,P.zy*k*.23+.3).rgb*b.x+texture2D(tR,P.xz*k*.23+.3).rgb*b.y+texture2D(tR,P.xy*k*.23+.3).rgb*b.z;
-            rc=mix(rc,rf,.5); rc=mix(vec3(dot(rc,vec3(.35,.5,.15))),rc,uBe.w)*cR*(.72+.56*n1);
-            vec3 qx=texture2D(tRn,P.zy*k).rgb, qy=texture2D(tRn,P.xz*k).rgb, qz=texture2D(tRn,P.xy*k).rgb, nx=un(qx), ny=un(qy), nz=un(qz); float rr=dot(vec3(qx.b,qy.b,qz.b),b);
-            // beds of harder and softer stone, and where the rain runs down them
-            float bedd=fbm(vec2(P.y*.55+n1*5.,(P.x+P.z)*.02)), run=fbm(vec2((P.x+P.z)*.42,P.y*.035)); rc*=(.58+.86*bedd)*(1.-.5*smoothstep(.52,.74,run)*(1.-b.y));
-            vec3 rn=normalize(vec3(0.,nx.y,nx.x)*b.x*2.+vec3(ny.x,0.,ny.y)*b.y*1.8+vec3(nz.x,nz.y,0.)*b.z*2.+W);
-            vec3 tc=mix(texture2D(tT,P.xz*.16).rgb,texture2D(tT,P.zx*.043).rgb,.4)*cT*(.62+.8*n2); vec3 qt=texture2D(tTn,P.xz*.16).rgb, tn=un(qt);
-            vec3 sc=mix(texture2D(tS,P.xz*.22).rgb,texture2D(tS,P.zx*.051+.4).rgb,.45)*cS*(.86+.28*n2); vec3 qs=texture2D(tSn,P.xz*.22).rgb, sn=un(qs);
-            { float ph=dot(P.xz,vec2(.83,.56))*11.+fbm(P.xz*.33)*17., am=smoothstep(.35,.62,n2)*exp(-dist*.05)*smoothstep(.9,1.8,P.y)*(1.-uBe.z); sn.xy+=vec2(.83,.56)*cos(ph)*am*.42; sc*=1.-am*.1*(.5+.5*sin(ph)); } // wind-combed sand
+          { vec3 P=vAirPos, Px=dFdx(P), Py=dFdy(P); vec2 e=vec2(.95,0.); vec3 W=normalize(vec3(hh(P.xz-e)-hh(P.xz+e),1.9,hh(P.xz-e.yx)-hh(P.xz+e.yx))); float dist=length(cameraPosition-P);
+            // each kind of ground is worked out only where it shows. This shader covers half the picture on every island
+            #define G(t,s,k,o) textureGrad(t,P.s*(k)+(o),Px.s*(k),Py.s*(k)).rgb
+            float n1=fbm(P.xz*.035), n2=fbm(P.xz*.21+7.), n3=vn(P.xz*1.7), broken=1.-smoothstep(.6,.85,W.y);
+            if(broken>0.) W=normalize(W+broken*((vec3(fbm(P.zy*.33),0.,fbm(P.xy*.33+5.))-vec3(.47,.47,.47))*.9+vec3(0.,.35*(fbm(vec2(P.y*.5,P.x*.12+P.z*.12))-.45),0.)));
             float flat_=smoothstep(.56,.76,W.y+(n2-.5)*.26);
             float top=flat_*uBe.y*smoothstep(uBe.x-.3,uBe.x+1.8,P.y+(n1-.5)*3.5+(n3-.5)*.8);
             float sand=smoothstep(.62,.8,W.y)*(1.-smoothstep(uBe.x-.2,uBe.x+2.2,P.y+(n1-.5)*3.5+(n3-.5)*1.));
-            vec3 c=mix(rc,tc,top); c=mix(c,sc,sand);
-            vec3 N=rn; N=mix(N,normalize(vec3(W.x+tn.x*.8,W.y,W.z+tn.y*.8)),top); N=mix(N,normalize(vec3(W.x+sn.x*.55,W.y,W.z+sn.y*.55)),sand);
+            vec3 c=vec3(0.), N=W; float rr=.8;
+            if((1.-top)*(1.-sand)>.004){ // rock: the flattest of three views, changing over along a ragged line
+              const float k=.085; vec3 q; bool fy=abs(W.y)>.6+(n2-.5)*.35, fx=abs(W.x)+(n2-.5)*.6>abs(W.z);
+              if(fy){ c=mix(G(tR,xz,k,0.),G(tR,xz,k*.23,.3),.5); q=G(tRn,xz,k,0.); } else if(fx){ c=mix(G(tR,zy,k,0.),G(tR,zy,k*.23,.3),.5); q=G(tRn,zy,k,0.); } else { c=mix(G(tR,xy,k,0.),G(tR,xy,k*.23,.3),.5); q=G(tRn,xy,k,0.); }
+              c=mix(vec3(dot(c,vec3(.35,.5,.15))),c,uBe.w)*cR*(.72+.56*n1); vec3 n=un(q); rr=q.b;
+              // beds of harder and softer stone, and where the rain runs down them
+              float bedd=fbm(vec2(P.y*.55+n1*5.,(P.x+P.z)*.02)), run=fbm(vec2((P.x+P.z)*.42,P.y*.035)); c*=(.58+.86*bedd)*(1.-.5*smoothstep(.52,.74,run)*(1.-smoothstep(.5,.8,W.y)));
+              N=normalize(W+1.9*(fy?vec3(n.x,0.,n.y):fx?vec3(0.,n.y,n.x):vec3(n.x,n.y,0.))); }
+            if(top>.004){ vec3 tc=mix(G(tT,xz,.16,0.),G(tT,zx,.043,0.),.4)*cT*(.62+.8*n2), q=G(tTn,xz,.16,0.), n=un(q); c=mix(c,tc,top); rr=mix(rr,q.b,top); N=mix(N,normalize(vec3(W.x+n.x*.8,W.y,W.z+n.y*.8)),top); }
+            if(sand>.004){ vec3 sc=mix(G(tS,xz,.22,0.),G(tS,zx,.051,.4),.45)*cS*(.86+.28*n2), q=G(tSn,xz,.22,0.), n=un(q);
+              float am=smoothstep(.35,.62,n2)*exp(-dist*.05)*smoothstep(.9,1.8,P.y)*(1.-uBe.z); if(am>.01){ float ph=dot(P.xz,vec2(.83,.56))*11.+fbm(P.xz*.33)*17.; n.xy+=vec2(.83,.56)*cos(ph)*am*.42; sc*=1.-am*.1*(.5+.5*sin(ph)); } // wind-combed sand
+              c=mix(c,sc,sand); rr=mix(rr,q.b,sand); N=mix(N,normalize(vec3(W.x+n.x*.55,W.y,W.z+n.y*.55)),sand); }
             // coral heads and weed beds: what makes clear water read as clear
-            float bed=smoothstep(.5,.66,fbm(P.xz*.052+3.)+.18*(n2-.5))*smoothstep(-1.3,-2.6,P.y); c=mix(c,mix(vec3(.05,.075,.035),vec3(.12,.085,.05),vn(P.xz*.8))*(.6+n2),bed*.88);
+            if(P.y<-1.3){ float bed=smoothstep(.5,.66,fbm(P.xz*.052+3.)+.18*(n2-.5))*smoothstep(-1.3,-2.6,P.y); c=mix(c,mix(vec3(.05,.075,.035),vec3(.12,.085,.05),vn(P.xz*.8))*(.6+n2),bed*.88); }
             // the last wave leaves the sand dark and shining
             float reach=.32+.26*sin(uTime*.55+n1*9.)+(n2-.5)*.5; float wet=1.-smoothstep(reach,reach+.55,P.y);
-            c*=mix(1.,.44,wet); gR=clamp(mix(mix(rr,qt.b,top),qs.b,sand),.35,1.); gR=mix(gR,.24,wet*.88); // scanned roughness, packed beside the normals
+            c*=mix(1.,.44,wet); gR=clamp(rr,.35,1.); gR=mix(gR,.24,wet*.88); // scanned roughness, packed beside the normals
             // weed line on rock at the waterline
             c=mix(c,c*vec3(.42,.5,.3),(1.-sand)*smoothstep(1.7,.2,P.y)*.8);
             if(P.y<.3){ c*=1.+caus(P.xz,uTime)*3.4*exp(-dist*.009)*smoothstep(.2,-.8,P.y)*smoothstep(-13.,-2.,P.y)*clamp(uSunDir.y*2.4,0.,1.); }

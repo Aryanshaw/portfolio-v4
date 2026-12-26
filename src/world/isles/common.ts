@@ -7,7 +7,7 @@ import type { Spot } from "../kit";
 
 export type V3 = [number, number, number];
 /** A camera set-up in the island's own metres. */
-export type Shot = { p: V3; l: V3; fov?: number; dof?: number; /** A wall fills the view: other islands needn't be drawn behind it. */ shut?: boolean; /** lifts the pin above the look point */ tag?: number; /** or puts it somewhere else altogether */ pin?: V3 };
+export type Shot = { p: V3; l: V3; fov?: number; dof?: number; /** A wall fills the view: other islands needn't be drawn behind it. */ shut?: boolean; /** lifts the pin above the look point */ tag?: number; /** or puts it somewhere else altogether */ pin?: V3; /** the same thing from a phone held upright, where standing further back isn't enough */ tall?: { p: V3; l: V3; fov?: number; dof?: number } };
 export type Isle = { id: IsleId; group: THREE.Group; arrive: Shot; items: Shot[]; moor: { x: number; z: number; heading: number }; update?: (t: number, dt: number, item: number, cam?: THREE.Vector3) => void; /** 1 beside the island, 0 far away. Set by the world. */ near?: number; /** Nothing of the other islands shows from here, so none is drawn while you visit, not even between two shots. */ alone?: boolean; /** No flashes, for people who asked for less motion. */ still?: boolean };
 
 export class Site {
@@ -63,6 +63,8 @@ export function cloth(map: THREE.Texture, w: number, h: number, o: { hoist?: boo
   return m;
 }
 
+/** A picture, or nothing if it can't be had: no island waits on a missing file. */
+export const photo = (src: string) => new Promise<HTMLImageElement | null>((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 /** next/font renames families, so ask the page. */
 export const flagFont = () => getComputedStyle(document.documentElement).getPropertyValue("--font-flag") || "serif";
 
@@ -85,7 +87,8 @@ export function halo(color: number, size: number, power = 1) {
 export function lamp(color: number, intensity: number, dist: number, size = 1.6) {
   const g = new THREE.Group(), l = new Flame(color, intensity, dist), h = halo(color, size * 1.5, 0.85);
   h.layers.enable(1); g.add(l, h);
-  g.userData.flicker = (t: number, k = 1) => { const f = 0.86 + 0.14 * Math.sin(t * 9.1 + l.id) * Math.sin(t * 5.3 + l.id * 2) ; l.intensity = intensity * f * k; h.material.opacity = f * k; };
+  g.userData.flicker = (t: number, k = 1) => { const f = 0.96 + 0.04 * Math.sin(t * 4.1 + l.id) * Math.sin(t * 2.3 + l.id * 2); // breathes, never blinks
+    l.intensity = intensity * f * k; h.material.opacity = f * k; };
   return g;
 }
 export { U };

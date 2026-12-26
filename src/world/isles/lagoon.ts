@@ -6,20 +6,18 @@ import { choose, cliffs, rooted, type Tower } from "../cliffs";
 import { Flame } from "../lights";
 import { captain } from "../crew";
 import type { Land } from "../land";
-import { canvasTexture, flagFont, halo, Site, type Isle, type Shot } from "./common";
+import { photo, canvasTexture, flagFont, halo, Site, type Isle, type Shot } from "./common";
 import { banner, Bits, boulders, marks, walk, type Mark } from "./dress";
 
 const INK = "#efe6d2";
 type Ctx = CanvasRenderingContext2D;
 const word = (c: Ctx, s: string, y: number, px: number, col = INK) => { c.fillStyle = col; c.font = `400 ${px}px ${flagFont()}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(s, 512, y); };
 
-const mascot = () => new Promise<HTMLImageElement | null>((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = "/p/oldguy-mascot.svg"; });
+const mascot = () => photo("/p/oldguy-mascot.svg");
 
 /** One flag a product: a field, one device, the name. */
-const FLAGS: { bg: string; draw: (c: Ctx, art: HTMLImageElement | null) => void }[] = [
-  { bg: "#5b2147", draw: (c) => { c.save(); c.translate(512, 262); // the solids that float on Melina's canvas
-      c.fillStyle = INK; const h = 118; c.beginPath(); c.moveTo(0, -h); c.lineTo(h * 0.87, -h / 2); c.lineTo(0, 0); c.lineTo(-h * 0.87, -h / 2); c.fill(); c.globalAlpha = 0.72; c.beginPath(); c.moveTo(-h * 0.87, -h / 2 + 8); c.lineTo(-6, 6); c.lineTo(-6, h); c.lineTo(-h * 0.87, h / 2); c.fill(); c.globalAlpha = 0.45; c.beginPath(); c.moveTo(h * 0.87, -h / 2 + 8); c.lineTo(6, 6); c.lineTo(6, h); c.lineTo(h * 0.87, h / 2); c.fill();
-      c.globalAlpha = 1; c.beginPath(); c.arc(214, -40, 52, 0, 7); c.fill(); c.lineWidth = 22; c.strokeStyle = INK; c.beginPath(); c.arc(-214, 10, 46, 0, 7); c.stroke(); c.restore(); word(c, "Melina", 516, 158); } },
+const FLAGS: { bg: string; draw: (c: Ctx, art: HTMLImageElement | null, mark: HTMLImageElement | null) => void }[] = [
+  { bg: "#5b2147", draw: (c, _art, mark) => { if (mark) c.drawImage(mark, 512 - 200, 44, 400, 400 * (mark.naturalHeight / mark.naturalWidth)); word(c, "Melina Studio", 520, 158); } },
   { bg: "#0f3a2a", draw: (c) => { c.save(); c.translate(512, 250); c.strokeStyle = c.fillStyle = "#d9e86a"; c.lineWidth = 20; c.lineCap = "round"; c.beginPath(); c.moveTo(0, -140); c.lineTo(0, 140); c.moveTo(-180, -92); c.lineTo(180, -92); c.moveTo(-74, 146); c.lineTo(74, 146); c.stroke();
       for (const s of [-1, 1]) { c.lineWidth = 8; c.beginPath(); c.moveTo(180 * s, -92); c.lineTo(112 * s, 44); c.moveTo(180 * s, -92); c.lineTo(248 * s, 44); c.stroke(); c.beginPath(); c.arc(180 * s, 44, 70, 0, Math.PI); c.fill(); } c.restore(); word(c, "Vindex", 516, 158); } },
   { bg: "#a2470f", draw: (c, art) => { if (art) c.drawImage(art, 512 - 190, 34, 380, 380 * (art.naturalHeight / art.naturalWidth || 1)); word(c, "oldguy", 536, 158); } },
@@ -151,7 +149,7 @@ export async function lagoon(land: Land): Promise<Isle> {
   // the ring of rock is a wall: what grows on the far side of it is only seen from over it
   const seen = (x: number, z: number) => { const d = Math.hypot(x, z), a = Math.atan2(x, -z); return !TOWERS.some((t) => t.r > 15 && Math.hypot(t.x, t.z) < d - t.r * 0.8 && Math.abs(Math.atan2(Math.sin(a - Math.atan2(t.x, -t.z)), Math.cos(a - Math.atan2(t.x, -t.z)))) < Math.asin(Math.min(1, (t.r * 0.72) / Math.hypot(t.x, t.z)))); };
   boulders(g, [...s.scatter(40, B, (x, z, h, k) => h > -1.6 && h < 5 && k < 0.5 && cove(x, z) && !free(x, z, 9) && !nearChest(x, z, 5), [0.7, 3.2], 2.6, 0.3, 0.8), ...s.scatter(34, B, (x, z, h, k) => h > -2 && h < 3 && k < 0.38 && cove(x, z) && !nearChest(x, z, 4), [0.3, 1.1], 4, 0.3, 0.9)], rock.stone, 3);
-  const flagArt = await mascot();
+  const [flagArt, melina] = await Promise.all([mascot(), photo("/logo/melina.svg")]);
   await document.fonts?.load(`400 100px ${flagFont()}`).catch(() => undefined);
   const wreck = (await model("dutch_ship_large_01")).clone(true);
   wreck.position.set(-52, 0.9, 6); wreck.rotation.set(0.36, 0.65, 0.09, "YXZ"); g.add(wreck);
@@ -187,7 +185,7 @@ export async function lagoon(land: Land): Promise<Isle> {
     // the pole is a spar with its bark off, a block at the head, and stones to hold it
     const lean = 0.035 * (i % 2 ? 1 : -1), P = w(-2.1, -1.7), py = ground(...P), V3 = (h: number): [number, number, number] => [P[0] - Math.sin(lean) * h * Math.cos(out), py + h, P[1] + Math.sin(lean) * h * Math.sin(out)];
     props.pole(V3(-0.5), V3(6.9), 0.085, 0.05, [0.23, 0.16, 0.1], 9); props.box(0.13, 0.2, 0.1, [0.1, 0.065, 0.04], V3(6.72), [0, out, 0]); for (let k = 0; k < 9; k++) props.ring(0.078, 0.011, ROPE, V3(3.2 + (k > 4 ? 2.9 : 0) + k * 0.022), [Math.PI / 2, 0, 0]); for (let k = 0; k < 6; k++) props.add(lump(0.15 + 0.05 * (k % 3), i * 9 + k), [0.2, 0.18, 0.15], [P[0] + Math.cos(k * 1.05) * 0.24, py + 0.03, P[1] + Math.sin(k * 1.05) * 0.24]);
-    const tex = canvasTexture(1024, 680, (x) => { x.fillStyle = FLAGS[i].bg; x.fillRect(0, 0, 1024, 680); FLAGS[i].draw(x, flagArt); }), fl = banner(tex, 4.5, 3, i + 1); root.add(fl);
+    const tex = canvasTexture(1024, 680, (x) => { x.fillStyle = FLAGS[i].bg; x.fillRect(0, 0, 1024, 680); FLAGS[i].draw(x, flagArt, melina); }), fl = banner(tex, 4.5, 3, i + 1); root.add(fl);
     prints.push(...scene.marks.map((m) => { const [x, z] = w(m.x, m.z); return { ...m, x, z, ry: (m.ry ?? 0) + out }; }));
     // hauled up from the water: two grooves, and the feet of whoever pulled
     for (const e of [-0.5, 0.5]) for (let d = 1.1; d < 7.4; d += 1.2) { const [x, z] = w(e + 0.25 * Math.sin(d * 0.35), d); prints.push({ x, z, w: 0.34, l: 1.22, ry: out + 0.06 * Math.cos(d * 0.35), kind: "rut", a: 0.95 - d * 0.07 }); }

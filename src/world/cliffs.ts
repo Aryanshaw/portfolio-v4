@@ -76,7 +76,7 @@ const join = (list: THREE.BufferGeometry[]) => {
 
 /** Pale stone, black where rain runs, rust where it seeps, green on anything flat enough to hold soil. */
 export function limestone() {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1 }); m.userData.rim = 0.2; m.userData.wet = 1;
+  const m = new THREE.MeshStandardMaterial({ roughness: 1 }); m.userData.rim = 0.2; m.userData.wet = 1; m.userData.matt = 0.5;
   const u = { tR: { value: texture("/t/rock_face_03.webp", true) }, tRn: { value: texture("/t/rock_face_03_n.webp") }, tT: { value: texture("/t/forest_leaves_03.webp", true) } };
   return weather(m, (s) => {
     Object.assign(s.uniforms, u);

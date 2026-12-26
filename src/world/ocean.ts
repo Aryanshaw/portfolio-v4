@@ -45,7 +45,7 @@ export class Ocean {
 
   constructor(private r: THREE.WebGLRenderer, opts: { n: number; ang: number; step: number; wide: number; reflScale: number }) {
     this.waves = new Waves(r, opts.n);
-    this.refl = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: false });
+    this.refl = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.reflScale = opts.reflScale;
 
     const foam = new THREE.WebGLRenderTarget(1024, 1024, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false, anisotropy: 8 });
@@ -60,7 +60,7 @@ export class Ocean {
     this.wake = [wt(), wt()];
     // foam, height, its speed, and air beaten into the water. The hull pushes the surface up ahead and leaves a hollow behind; the
     // waves it raises run at a third of the ship's own speed, which is what lays a wake open at Kelvin's 19.5 degrees.
-    this.mWake = pass(`out vec4 o; uniform sampler2D prev; uniform vec2 shift; uniform float dt, size, speed, t; uniform vec4 ship, stir[8]; ${NOISE}
+    this.mWake = pass(`out vec4 o; uniform sampler2D prev; uniform vec2 shift; uniform float dt, size, speed, t; uniform vec4 ship, stir[8], poke; ${NOISE}
       void main(){ vec2 q=vUv+shift; vec2 e=vec2(1./768.,0.); vec4 z=vec4(0.); float rim=max(abs(vUv.x-.5),abs(vUv.y-.5)); if(rim>.496){ o=z; return; }
         vec4 p=texture(prev,q), n1=texture(prev,q+e), n2=texture(prev,q-e), n3=texture(prev,q+e.yx), n4=texture(prev,q-e.yx), bl=(n1+n2+n3+n4)*.25;
         float dx=size/768., c=min(max(speed,2.5)*.334,.6*dx/max(dt,1e-3)), lap=(bl.g-p.g)*4./(dx*dx);
@@ -69,7 +69,7 @@ export class Ocean {
         // the hull's plan at the waterline
         float half_=4.5*sqrt(max(0.,1.-pow(max(0.,(l.x+4.)/21.),2.)))*step(-19.,l.x);
         float push=exp(-dot(l-vec2(15.5,0.),l-vec2(15.5,0.))*.11)-.42*exp(-dot((l-vec2(-19.,0.))*vec2(1.,.8),l-vec2(-19.,0.))*.07);
-        float v=p.b+(c*c*lap)*dt, h=p.g; v*=exp(-dt*.16); v+=dt*k*k*push*15.*(.45+.5*n+.75*sin(t*8.6+2.*vn(w*.2+t))); /* she shoulders the sea in pulses, so the arms break into short crests, one behind the other */ h=(h+v*dt)*exp(-dt*(.17+smoothstep(.4,.496,rim)*4.)); h=mix(h,bl.g,min(.5,dt*1.1)); h=clamp(h,-1.6,1.6);
+        float v=p.b+(c*c*lap)*dt, h=p.g; v*=exp(-dt*.16); if(poke.w!=0.){ vec2 d=((vUv-.5)*size-poke.xy)/poke.z; v+=poke.w*(1.-dot(d,d))*exp(-dot(d,d)); } /* down in the middle, up round it: nothing is added to the sea */ v+=dt*k*k*push*15.*(.45+.5*n+.75*sin(t*8.6+2.*vn(w*.2+t))); /* she shoulders the sea in pulses, so the arms break into short crests, one behind the other */ h=(h+v*dt)*exp(-dt*(.17+smoothstep(.4,.496,rim)*4.)); h=mix(h,bl.g,min(.5,dt*1.1)); h=clamp(h,-1.6,1.6);
         // foam opens into holes as it ages, and the water under it stays pale
         vec2 g=vec2(n1.g-n2.g,n3.g-n4.g)/(2.*dx); float fr=mix(p.r,bl.r,min(1.,dt*.9))*exp(-dt*.17)-dt*.012, ar=mix(p.a,bl.a,min(1.,dt*2.2))*exp(-dt*.16);
         float hull=smoothstep(1.5,.1,abs(side-half_-.35))*smoothstep(19.,14.,l.x)*smoothstep(-20.,-16.,l.x)*(.45+.55*smoothstep(-6.,14.,l.x));
@@ -81,7 +81,7 @@ export class Ocean {
         fr=max(fr,clamp((hull*.66*smoothstep(.32,.72,n)+bow*(.45+.8*n)+stern*(.2+.62*smoothstep(.35,.8,n))+wing*.62+lip*(.15+.75*n))*min(k,1.1),0.,1.)); ar=max(ar,clamp((bow*.5+stern*(.25+n)+hull*.5*n+wing*.4)*k,0.,1.));
         for(int i=0;i<8;i++){ vec4 s=stir[i]; if(s.w<=0.) break; float D=length((vUv-.5)*size-s.xy)/s.z, r=smoothstep(1.5,.45,D+(n-.5)*.9)*s.w; fr=max(fr,r*(.3+.8*smoothstep(.3,.7,n))); ar=max(ar,r*.8); } // whatever else has broken the surface
         o=vec4(max(fr,0.),h,v,ar); }`,
-      { prev: { value: null }, shift: { value: new THREE.Vector2() }, dt: { value: 0 }, size: { value: this.wakeSize }, speed: { value: 0 }, t: U.uTime, uNoise: U.uNoise, ship: { value: new THREE.Vector4(0, 0, 1, 0) }, stir: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } });
+      { prev: { value: null }, shift: { value: new THREE.Vector2() }, dt: { value: 0 }, size: { value: this.wakeSize }, speed: { value: 0 }, t: U.uTime, uNoise: U.uNoise, ship: { value: new THREE.Vector4(0, 0, 1, 0) }, poke: { value: new THREE.Vector4(0, 0, 1, 0) }, stir: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } });
 
     this.u = {
       ...U,
@@ -91,7 +91,7 @@ export class Ocean {
       uLand: { value: null }, uLandBox: { value: Array.from({ length: LANDS }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) },
       uDeep: { value: new THREE.Color(0.004, 0.03, 0.045) }, uScat: { value: new THREE.Color(0.01, 0.16, 0.17) }, uShal: { value: new THREE.Color(0.06, 0.5, 0.46) },
       uGlow: { value: 0 }, uClear: { value: 0.3 }, uSea: this.waves.sea,
-      uBow: { value: this.bow }, uShip: { value: new THREE.Vector4(1e6, 0, 0, 1) }, uLost: { value: this.waves.lost }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uHs: { value: 1 }, uBot: { value: new THREE.Vector4(1e6, 1e6, 1, 0) }, uPix: { value: 0.001 }, uYaw: { value: 0 }, uWind: { value: new THREE.Vector2(...(WIND as [number, number])) },
+      uBow: { value: this.bow }, uShip: { value: new THREE.Vector4(1e6, 0, 0, 1) }, uLost: { value: this.waves.lost }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uHs: { value: 1 }, uBot: { value: new THREE.Vector4(1e6, 1e6, 1, 0) }, uDrop: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -99, 1)) }, uPatch: { value: new THREE.Vector4() }, uDrops: { value: 0 }, uPix: { value: 0.001 }, uYaw: { value: 0 }, uWind: { value: new THREE.Vector2(...(WIND as [number, number])) },
     };
     const land = new THREE.DataArrayTexture(new Uint16Array(LANDS).fill(THREE.DataUtils.toHalfFloat(-60)), 1, 1, LANDS);
     land.format = THREE.RedFormat; land.type = THREE.HalfFloatType; land.needsUpdate = true;
@@ -112,7 +112,7 @@ export class Ocean {
           { vec2 q=x+d.xz-uShip.xy, l=vec2(dot(q,uShip.zw),dot(q,vec2(-uShip.w,uShip.z))); vec2 h=vec2((l.x+1.5)/16.5,l.y/3.6); d.y-=3.4*smoothstep(1.,.6,dot(h,h)); } // no sea inside the ship
           d*=1.-smoothstep(4000.,8000.,r); vX=x; vAmb=sky(vec3(0.,1.,0.),7.5); vH=d.y; vP=vec3(x.x,0.,x.y)+d; if(r>${(END - 1).toFixed(1)}) vP.y=max(cameraPosition.y,0.); /* the last ring stands up to the horizon, so no sky shows under it */ gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
       fragmentShader: `precision highp float; precision highp sampler2D; in vec3 vP; in vec2 vX; in float vH; flat in vec3 vAmb; out vec4 o;
-        uniform vec3 cameraPosition; uniform float uTime; uniform vec3 uSunDir, uSunCol, uDeep, uScat, uShal, uGain; uniform float uGlow,uSea,uClear,uHs,uPix,uCover; uniform vec2 uWind; uniform vec4 uBot;
+        uniform vec3 cameraPosition; uniform float uTime; uniform vec3 uSunDir, uSunCol, uDeep, uScat, uShal, uGain; uniform float uGlow,uSea,uClear,uHs,uPix,uCover; uniform vec2 uWind; uniform vec4 uBot,uDrop[8],uPatch; uniform int uDrops;
         uniform sampler2D d0,d1,d2,g0,g1,g2,uFoam,uRefl,uWake,uLost; uniform mat4 uReflM; uniform vec4 uWakeBox;
         ${NOISE}${SKY}${FOG}${LAND}
         vec4 lost(float w){ return textureLod(uLost,vec2((log2(w)+7.)*.0625,.5),0.); }
@@ -125,6 +125,7 @@ export class Ocean {
           mat2 rot=mat2(.8,.6,-.6,.8); vec4 m=texture(g2,rot*u2*3.7,2.2); m.xy=m.xy*rot; g.xy+=m.xy*.3*k2; // the finest ripples are one more, turned, look at the smallest band
           vec2 w=(vX-uWakeBox.xy)/uWakeBox.z+.5; vec4 wk=vec4(0.); if(w.x>.004&&w.y>.004&&w.x<.996&&w.y<.996){ wk=textureLod(uWake,w,0.); vec2 e=vec2(1./768.,0.); g.xy+=vec2(textureLod(uWake,w+e,0.).g-textureLod(uWake,w-e,0.).g,textureLod(uWake,w+e.yx,0.).g-textureLod(uWake,w-e.yx,0.).g)*768./(2.*uWakeBox.z); }
           vec2 S=vec2(g.x/(1.+max(-.65,g.z)),g.y/(1.+max(-.65,g.w))); // slope of the surface along world x and z
+          float crisp=0.; if(uDrops>0&&abs(vP.x-uPatch.x)<uPatch.z&&abs(vP.z-uPatch.y)<uPatch.w) for(int i=0;i<uDrops;i++){ vec4 q=uDrop[i]; vec2 b=vP.xz-q.xy; float d=length(b), a=uTime-q.z, l=abs(q.w), R=a*1.25*sqrt(l)+l*.2, e=(d-R)/(l*(1.1+a*.7)); if(e*e<9.){ float k=exp(-e*e)*exp(-a*(q.w<0.?.75:1.3))*smoothstep(0.,.12,a)*smoothstep(0.,l*.5,d)*(q.w<0.?.75:.42), p=6.2832*(d-R)/l; S+=b/max(d,.05)*cos(p)*k; crisp+=k*pow(max(0.,sin(p)),4.); } } // rings where a finger has touched it
           // the bottle: water climbs it, rings run out from it, and a little froth stays where it rubs
           float froth=0., tight=0.; { vec2 b=vP.xz-uBot.xy; if(abs(b.x)+abs(b.y)<2.){ vec2 l=vec2(dot(b,uBot.zw),dot(b,vec2(-uBot.w,uBot.z))), e=l/vec2(1.75,1.); float d=length(e)-.2, n=vn(vX*5.+uTime*.35); vec2 out_=normalize(uBot.zw*e.x/1.75+vec2(-uBot.w,uBot.z)*e.y+1e-5); vec2 lace=d<.3?textureGrad(uFoam,vX*.83+uTime*.004,X1*.83,X2*.83).rg:vec2(0.);
             S+=out_*(sin(d*30.-uTime*4.6+n*1.5)*.13*exp(-max(d,0.)*3.4)*smoothstep(1.3,.5,d)-.35*exp(-max(d,0.)*26.)); tight=exp(-max(d,0.)*9.); float c=smoothstep(.15,-.02,d+(.5-n)*.2)*(.5+.42*n); froth=smoothstep(1.-c,1.25-c,lace.r*.62+lace.g*.4)*smoothstep(.0,.2,c); } }
@@ -147,7 +148,7 @@ export class Ocean {
           vec3 R=reflect(-V,Nr); float open=smoothstep(-.3,.16,R.y); R.y=abs(R.y)+.003; R=normalize(R);
           vec3 refl=min(sky(R,min(6.,3.+(sv+ss)*13.)),vec3(3.5));
           // what stands near: follow the ray to about where the shore is, and look there in the mirrored picture
-          float reach=clamp(dist*.55,6.,70.); vec4 pr=vec4(0.); for(int i=0;i<3;i++){ float s=float(i)-1.; vec2 q=Sr+vh*sv*s*.8+vs*ss*(i==1?-.6:.3); vec3 r=reflect(-V,normalize(vec3(-q.x,1.,-q.y))); r.y=abs(r.y)+.002; vec4 h=uReflM*vec4(vP.x+r.x*reach,r.y*reach,vP.z+r.z*reach,1.); pr+=texture(uRefl,h.xy/h.w); } pr*=.3333;
+          float reach=clamp(dist*.55,6.,70.); float ml=clamp((sv+ss)*5.-.2,0.,1.6); vec4 pr=vec4(0.); for(int i=0;i<2;i++){ float s=float(i)*2.-1.; vec2 q=Sr+vh*sv*s*.55+vs*ss*s*.3; vec3 r=reflect(-V,normalize(vec3(-q.x,1.,-q.y))); r.y=abs(r.y)+.002; vec4 h=uReflM*vec4(vP.x+r.x*reach,r.y*reach,vP.z+r.z*reach,1.); pr+=textureLod(uRefl,h.xy/h.w,ml); } pr*=.5;
           refl=mix(refl,pr.rgb/max(pr.a,1e-3),pr.a);
           refl=mix(body0*1.6+refl*.22,refl,open); // a face turned into the next wave mirrors water
 
@@ -181,6 +182,7 @@ export class Ocean {
           col+=uGlow*vec3(.04,.55,.75)*(foam*.9+wk.a*1.2+c1*.25)*glow;
           col=mix(col,fcol,foam*.94);
           if(tight>.01){ col*=1.-.42*tight; col=mix(col,vec3(.8,.88,.9)*(amb*.8+uSunCol*(.02+.1*NL+.05*back)),froth*.6); }
+          col+=(amb*.55+uSunCol*.05*max(L.y,.1))*min(crisp,1.)*.5+uGlow*vec3(.03,.4,.55)*min(crisp,1.)*.35; // the crest of a ring catches the light
           float alpha=clamp(max(max(1.-exp(-depth*mix(.75,.26,uClear)),F),foam),0.,1.); alpha*=smoothstep(.0,.07,depth);
           o=vec4(applyAir(col,cameraPosition,vP),alpha);
         }`,
@@ -191,12 +193,19 @@ export class Ocean {
     this.mesh.add(spindrift(opts.n > 128 ? 3800 : 1200, this.u, LENGTHS[0], LENGTHS[1]), bowSpray(opts.n > 128 ? 1100 : 320, this.u));
   }
   private reflScale: number;
+  private rings: [number, number, number, number][] = [];
+  /** A ring in the water, so many metres from crest to crest. A stone's is deeper and lasts longer than a fingertip's. */
+  ring(t: number, x: number, z: number, wide: number, stone = false) { this.rings.unshift([x, z, t, stone ? -wide : wide]); this.rings.length = Math.min(8, this.rings.length); }
+  private poked = new THREE.Vector4();
+  /** Pushes the surface up or down at a place, in metres a second. Rings do the rest. */
+  poke(x: number, z: number, r: number, k: number) { this.poked.set(x, z, r, k); }
 
   private h = 800;
   setSize(w: number, h: number) { this.h = h; this.refl.setSize(Math.max(2, Math.round(w * this.reflScale)), Math.max(2, Math.round(h * this.reflScale))); }
 
   update(t: number, dt: number, ship: { x: number; z: number; fx: number; fz: number; speed: number }) {
-    this.waves.update(t);
+    this.waves.update(t); this.rings = this.rings.filter((r) => t - r[2] < (r[3] < 0 ? 4.5 : 2.2)); this.rings.forEach((r, i) => (this.u.uDrop.value as THREE.Vector4[])[i].set(...r)); this.u.uDrops.value = this.rings.length; // still water pays for none, and only the patch round them pays for these
+    if (this.rings.length) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z, s, w] of this.rings) { const l = Math.abs(w), k = (t - s) * 1.25 * Math.sqrt(l) + l * (0.2 + 3 * (1.1 + (t - s) * 0.7)); a = Math.min(a, x - k); b = Math.max(b, x + k); c = Math.min(c, z - k); d = Math.max(d, z + k); } (this.u.uPatch.value as THREE.Vector4).set((a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2); }
     const { disp: d, deriv: g } = this.waves, u = this.u;
     u.d0.value = d[0]; u.d1.value = d[1]; u.d2.value = d[2]; u.g0.value = g[0]; u.g1.value = g[1]; u.g2.value = g[2];
     this.mesh.children[0].visible = this.waves.sea.value > 0.64; this.mesh.children[1].visible = ship.speed > 2.5;
@@ -206,6 +215,7 @@ export class Ocean {
     this.wakeC.set(X, Z);
     m.dt.value = dt; m.speed.value = ship.speed; m.ship.value.set(ship.x - X, ship.z - Z, ship.fx, ship.fz); m.prev.value = this.wake[this.wi].texture;
     (m.stir.value as THREE.Vector4[]).forEach((q, i) => { const s = this.stir[i]; if (s) q.set(s.x - X, s.y - Z, s.z, s.w); else q.w = 0; });
+    { const q = this.poked, k = m.poke.value as THREE.Vector4; k.set(q.x - X, q.y - Z, Math.max(q.z, 0.5), q.w); q.w = 0; }
     this.wi ^= 1;
     blit(this.r, this.mWake, this.wake[this.wi]);
     u.uShip.value.set(ship.x, ship.z, ship.fx, ship.fz);
@@ -217,8 +227,8 @@ export class Ocean {
   }
 
   /** Mirrors the scene in the mean sea plane. The surface then bends that picture by its own slope. */
-  reflect(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
-    const v = this.vcam, d = cam.matrixWorld.elements; this.u.uYaw.value = Math.atan2(-d[10], -d[8]); this.u.uPix.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.h;
+  reflect(scene: THREE.Scene, cam: THREE.PerspectiveCamera, keep = false) {
+    const v = this.vcam, d = cam.matrixWorld.elements; this.u.uYaw.value = Math.atan2(-d[10], -d[8]); this.u.uPix.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.h; if (keep) return; // last frame's mirror will do: it knows where it was taken from
     v.copy(cam, false);
     v.matrixAutoUpdate = false;
     const F = new THREE.Matrix4().makeScale(1, -1, 1);

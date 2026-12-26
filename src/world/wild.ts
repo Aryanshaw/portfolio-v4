@@ -26,7 +26,7 @@ export class Wild {
   /** Whatever deserves a turn of the head. */
   look: V | null = null; thunder?: () => void;
   private stare = new Map<Sight, number>(); private low = typeof location !== "undefined" && (/q=low/.test(location.search) || matchMedia("(pointer: coarse)").matches);
-  private sq = new Squall(this.low); private spray = new Spray(this.low ? 70 : 150);
+  private sq = new Squall(this.low); spray = new Spray(this.low ? 70 : 150);
   private serp = new Serpent();
   private spines = { g: new THREE.Group(), t: 0, up: 0, owed: 0, b: 0, w: 0, pulse: { value: 0 }, lit: { value: 0 }, inv: { value: new THREE.Matrix4() } };
   drake = drake;
@@ -121,12 +121,14 @@ export class Wild {
   }
 
   private saw(k: Sight, on: boolean, dt: number, need = 1.6, forget = 1e3) { if (this.seen.has(k)) return; const was = this.stare.get(k) ?? 0, s = on ? was + dt : Math.max(0, was - dt * forget); /* a ship thrown about by the wind may look away and back */ this.stare.set(k, s); if (s > need) { this.seen.add(k); try { localStorage.setItem("seen-" + k, "1"); } catch {} this.onSight?.(k); } }
+  /** Where something has just gone in. */
+  hits: { x: number; z: number; r: number; until: number }[] = [];
   private sp = new V3(); private fw = new V3();
 
   update(t: number, dt: number, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, mode: string, at: string | null, calm: boolean) {
     if (!this.built) return;
     const p = ship.root.position, sailing = mode === "sail", look = cam.getWorldDirection(this.fw), inView = (q: V, far: number, y = 0) => { const v = this.sp.copy(q).sub(cam.position), l = v.length(); if (l > far) return false; if (v.dot(look) / l > 0.72) return true; v.copy(q).setY(q.y + y).project(cam); return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95; }; // the middle of the picture, or anywhere in it
-    if (sailing && !this.out) this.next = Math.max(this.next, t + 11); this.out = sailing; this.stirs = 0; // a little quiet water first
+    if (sailing && !this.out) this.next = Math.max(this.next, t + 11); this.out = sailing; this.stirs = 0; /* a little quiet water first */ this.hits = this.hits.filter((h) => h.until > t); for (const h of this.hits) this.foam(h.x, h.z, h.r, 0.9);
     this.sq.update(t, dt, ship, cam, sailing, calm, this.thunder); this.saw("spout", this.sq.grip > 0.45, dt, 0.5);
     if (sailing) for (let i = 0; i < 3; i++) { const f = this.sq.foot(i); if (Math.hypot(f.x - p.x, f.z - p.z) < 150) this.foam(f.x, f.z, i ? 6 : 8.5, 0.9); }
     // in the worst of it, something with a very long back

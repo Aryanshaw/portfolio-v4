@@ -66,6 +66,9 @@ export class Sky {
     scene.add(this.dome, this.sun, this.sun.target);
   }
 
+  /** The weather as it stands: one mood, or null while it is still between two. */
+  get settled(): MoodName | null { return this.mix > 0.985 || this.a === this.b ? this.b : this.mix < 0.015 ? this.a : null; }
+  get mostly(): MoodName { return this.mix > 0.5 ? this.b : this.a; }
   load(name: MoodName) {
     const k = MOODS[name].sky;
     if (!this.tex.has(k)) this.tex.set(k, new THREE.TextureLoader().loadAsync(`/sky/${k}.webp`).then(async (t) => {

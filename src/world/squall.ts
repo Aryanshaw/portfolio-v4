@@ -28,7 +28,7 @@ export class Squall {
           vec3 D=normalize(vP-cameraPosition), amb=sky(vec3(0.,1.,0.),7.); float dark=c*c*smoothstep(1.,.5,abs(s)*1.4); vec3 col=amb*(.30+.62*n-.30*dark*(1.-.5*y)); col+=amb*.55*foot*(.4+n)+uSunCol*.05*pow(max(0.,dot(D,uSunDir)),3.)*(1.-c); col=mix(col,sky(normalize(vec3(D.x,max(D.y,.06),D.z)),3.5),smoothstep(.22,.85,y)*.92);
           gl_FragColor=vec4(applyAir(col,cameraPosition,vP),al); }` });
     for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(g, make()); o.frustumCulled = false; o.renderOrder = 7; o.layers.enable(1); o.visible = false; o.scale.setScalar(i ? 0.74 : 1); this.spouts.push(o); this.root.add(o); }
-    this.rain = specks(low ? 1400 : 3200, [46, 26, 46], { color: 0xa9c4dc, power: 0.16, size: 0.42, vel: [13, -34, 5], wander: 0, streak: true }); this.rainK = (this.rain.material as THREE.ShaderMaterial).uniforms.k; this.rain.visible = false; this.root.add(this.rain);
+    this.rain = specks(low ? 1400 : 3200, [46, 26, 46], { color: 0xa9c4dc, power: 0.16, size: 0.42, vel: [13, -34, 5], wander: 0, streak: true }); this.rain.layers.set(2); this.rainK = (this.rain.material as THREE.ShaderMaterial).uniforms.k; this.rain.visible = false; this.root.add(this.rain);
     // further off, rain is not drops but curtains; and along the foot of them the wind tears the tops off the waves
     const v = new THREE.CylinderGeometry(88, 88, 96, 40, 1, true); v.translate(0, 34, 0);
     this.veil = new THREE.Mesh(v, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, side: THREE.BackSide, uniforms: { ...U, k: { value: 0 } }, vertexShader: "varying vec3 vP; varying vec2 q; void main(){ q=uv; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }",

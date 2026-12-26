@@ -32,7 +32,7 @@ export async function bluff(s: Site, foot: [number, number][], top: [number, num
     if (i % 60 === 59) await new Promise((r) => setTimeout(r)); // a slice a turn
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("dent", new THREE.BufferAttribute(dent, 1)); g.setIndex(idx); g.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }); mat.userData.rim = 0.25;
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }); mat.userData.rim = 0.25; mat.userData.matt = 0.5;
   const uni = { tR: { value: texture("/t/rock_face_03.webp", true) }, tRn: { value: texture("/t/rock_face_03_n.webp") } };
   weather(mat, (sh) => {
     Object.assign(sh.uniforms, uni);
@@ -49,7 +49,7 @@ export async function bluff(s: Site, foot: [number, number][], top: [number, num
           c*=1.-.72*smoothstep(.12,.95,vD);
           float tide=smoothstep(4.4,1.4,P.y+(mid-.5)*2.6), weed=smoothstep(1.9,.5,P.y+(mid-.5)*1.8); c*=1.-.5*tide; c=mix(c,vec3(.02,.028,.012)*(.5+1.4*mid),weed*.75); // what the sea keeps black
           float rill=smoothstep(.56,.74,fbm(vec2(along*2.4,P.y*.22+uTime*.75)))*max(wet,tide*.7)*steep; c+=vec3(.03,.036,.04)*rill; // rain finding its way down
-          diffuseColor.rgb=c; diffuseColor.rgb*=1.-.55*smoothstep(.35,.8,W.y); gR=mix(mix(.66,.27,max(wet,tide)),.97,smoothstep(.3,.7,W.y)); vec2 nx=qx.xy*2.-1., ny=qy.xy*2.-1., nz=qz.xy*2.-1.; gN=normalize(W+(vec3(0.,nx.y,nx.x)*b.x+vec3(ny.x,0.,ny.y)*b.y+vec3(nz.x,nz.y,0.)*b.z)*(1.7-1.2*turf)); }`)
+          diffuseColor.rgb=c; diffuseColor.rgb*=1.-.8*smoothstep(.35,.8,W.y); gR=mix(mix(.66,.27,max(wet,tide)),.97,smoothstep(.3,.7,W.y)); vec2 nx=qx.xy*2.-1., ny=qy.xy*2.-1., nz=qz.xy*2.-1.; gN=normalize(W+(vec3(0.,nx.y,nx.x)*b.x+vec3(ny.x,0.,ny.y)*b.y+vec3(nz.x,nz.y,0.)*b.z)*(1.7-1.2*turf)); }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor=gR;")
       .replace("#include <normal_fragment_maps>", "normal=normalize((viewMatrix*vec4(gN,0.)).xyz);");
   }, "bluff");

@@ -37,17 +37,18 @@ const bark = (rings: boolean) => `{ vec3 P=vAirPos; float up=1.-smoothstep(.0,.6
 function swaying(mat: THREE.MeshStandardMaterial, k: number) {
   if (mat.userData.sway) return;
   mat.userData.sway = 1;
-  mat.side = THREE.DoubleSide; mat.userData.rim = 0; mat.userData.wet = 0;
+  mat.side = THREE.DoubleSide; mat.userData.rim = 0; mat.userData.wet = 0; mat.userData.matt = 0.01;
   if (/^(tree|grove)_leaf$/.test(mat.name)) {
     mat.map = texture(mat.name === "tree_leaf" ? "/t/leaves.webp" : "/t/sprays.webp", true); mat.alphaTest = 0.4; mat.alphaToCoverage = true; if (mat.name === "tree_leaf") mat.color.set(1.02, 1.06, 0.84); else mat.color.set(0.6, 0.6, 0.46);
   }
   if (mat.vertexColors) { mat.roughness = 0.9; }
   weather(mat, (s) => {
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime; attribute vec3 aRoot; varying vec3 vTint;").replace("#include <begin_vertex>", `#include <begin_vertex>
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime; uniform vec4 uGust; uniform vec2 uGustDir; attribute vec3 aRoot; varying vec3 vTint;").replace("#include <begin_vertex>", `#include <begin_vertex>
       { float a=fract(sin(dot(aRoot.xz,vec2(12.99,78.23)))*43758.5), b=fract(a*57.3); vTint=mix(vec3(.72,.82,.7),vec3(1.18,1.04,.8),a)*(.8+.4*b); } // no two the same green
       #ifdef USE_INSTANCING
       { vec3 wp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz, b=(modelMatrix*vec4(aRoot,1.)).xyz; float h=max(0.,wp.y-b.y), ph=b.x*.13+b.z*.17;
         float a=${k.toFixed(3)}*h*h*.012; vec3 off=vec3(sin(uTime*.9+ph)*a+a*.6,0.,cos(uTime*.7+ph)*a*.6)+vec3(1.,.6,.8)*sin(uTime*3.1+wp.x*1.7+wp.z*2.1+wp.y)*${(k * 0.012).toFixed(4)}*min(h,6.);
+        if(uGust.w>.01){ vec2 q=(wp.xz-uGust.xy)/uGust.z; float g=uGust.w*exp(-dot(q,q)), up=min(h,9.); off.xz+=uGustDir*g*up*(.2+.07*sin(uTime*7.+ph*3.)); off+=vec3(1.,.7,-.8)*sin(uTime*11.+wp.x*2.3+wp.y*1.9)*g*.05*min(up,4.); }
         mat3 im=mat3(instanceMatrix); transformed+=transpose(im)*off/dot(im[0],im[0]); }
       #endif`);
     if (/trunk|bark/.test(mat.name)) s.fragmentShader = s.fragmentShader.replace("#include <roughnessmap_fragment>", bark(mat.name === "palm_trunk") + "\n#include <roughnessmap_fragment>").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif(length(cameraPosition-vAirPos)<60.) normal=relief(normal,vAirPos,5.,.055);");
@@ -58,10 +59,7 @@ function swaying(mat: THREE.MeshStandardMaterial, k: number) {
       #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF)
       float leafShadow(sampler2DShadow m,vec2 size,float k,float bias,float r,vec4 c){ vec3 q=c.xyz/c.w; q.z+=bias; vec2 e=abs(q.xy-.5), o=r*.6/size; if(max(e.x,e.y)>.5||q.z>1.) return 1.; return mix(1.,mix((texture(m,q+vec3(o,0.))+texture(m,q-vec3(o,0.)))*.5,1.,smoothstep(.42,.5,max(e.x,e.y))),k); }
       #define getShadow leafShadow
-      #endif`).replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>
-      void RE_Leaf(const in IncidentLight l,const in vec3 p,const in vec3 n,const in vec3 v,const in vec3 c,const in PhysicalMaterial m,inout ReflectedLight r){ r.directDiffuse+=saturate(dot(n,l.direction))*l.color*RECIPROCAL_PI*m.diffuseColor; }
-      #undef RE_Direct
-      #define RE_Direct RE_Leaf`);
+      #endif`);
     // leaves pass light from behind
     s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", `{ ${THRU} vec3 nv=normalize((vec4(normal,0.)*viewMatrix).xyz); float g=max(0.,diffuseColor.g-diffuseColor.r*.9);
       outgoingLight+=diffuseColor.rgb*vec3(1.05,1.15,.55)*uSunCol*thru*(max(0.,-dot(nv,uSunDir))*.27+pow(max(0.,dot(normalize(vAirPos-cameraPosition),uSunDir)),6.)*.2)*smoothstep(.0,.03,g);

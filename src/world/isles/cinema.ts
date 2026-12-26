@@ -96,9 +96,9 @@ export function stall(b: Bits, x: number, z: number, ry: number, floor: Floor): 
 }
 
 /** A tarred board with a frame round it, leaning back on its own leg. The picture faces +z. */
-export function poster(b: Bits, x: number, z: number, ry: number, floor: Floor, pic: THREE.Texture, u0: number, into: THREE.Object3D) {
+export function poster(b: Bits, x: number, z: number, ry: number, floor: Floor, pic: THREE.Texture, into: THREE.Object3D) {
   const y = floor(x, z), M = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.14, ry, 0, "YXZ")), new THREE.Vector3(1, 1, 1)), at = (X: number, Y: number, Z: number): P3 => { const v = new THREE.Vector3(X, Y, Z).applyMatrix4(M); return [v.x, v.y, v.z]; }, rot: P3 = [-0.14, ry, 0], w = 1.12, h = 1.62;
   b.box(w + 0.1, h + 0.1, 0.04, [0.09, 0.07, 0.055], at(0, 0.3 + h / 2, 0), rot); for (const X of [-1, 1]) b.box(0.09, h + 0.52, 0.07, WOOD, at(X * (w / 2 + 0.05), h / 2 + 0.16, 0.01), rot); for (const Y of [0.3, 0.3 + h]) b.box(w + 0.24, 0.09, 0.075, PALE, at(0, Y, 0.015), rot); const f = at(0, 1.6, -0.05), e = at(0, 0, -1.0); b.pole(f, [e[0], floor(e[0], e[2]) - 0.05, e[2]], 0.03, 0.03, WOOD, 5);
-  const g = new THREE.PlaneGeometry(w - 0.04, h - 0.06, 1, 1), t = g.getAttribute("uv"), span = ((w / h) * 0.72 * 688) / 1280; for (let i = 0; i < 4; i++) t.setXY(i, u0 + (t.getX(i) - 0.5) * span, 0.28 + t.getY(i) * 0.72); // the picture without its title: that is on the sail
+  const g = new THREE.PlaneGeometry(w - 0.04, h - 0.06, 1, 1);
   const m = weather(new THREE.MeshStandardMaterial({ map: pic, roughness: 0.9, color: 0xb9ad98 })), o = new THREE.Mesh(g, m); o.position.set(...at(0, 0.3 + h / 2, 0.026)); o.rotation.set(rot[0], rot[1], 0, "YXZ"); o.receiveShadow = true; into.add(o);
 }

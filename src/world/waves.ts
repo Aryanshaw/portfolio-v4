@@ -182,9 +182,11 @@ export class Waves {
 
   // ---- the same sea again, for the CPU
 
+  /** Something afloat fills the picture: solve the sea for it every frame, not every other one. */
+  close = false;
   private cpuAt = NaN; private cpuSea = NaN;
   private solve(t: number) {
-    const sea = this.sea.value; if (t === this.cpuAt && Math.abs(sea - this.cpuSea) < 0.02) return; this.cpuAt = t; this.cpuSea = sea;
+    const sea = this.sea.value, late = t - this.cpuAt; if (late >= 0 && late < (this.close ? 1e-6 : 0.026) && Math.abs(sea - this.cpuSea) < 0.02) return; this.cpuAt = t; this.cpuSea = sea;
     const gain = gains(sea), LA = chop(sea);
     this.grids.forEach((q, c) => {
       const { n, at, k, y, x, z, o } = q, s = gain[c], l = LA * s; y.fill(0); x.fill(0); z.fill(0); o.fill(0);

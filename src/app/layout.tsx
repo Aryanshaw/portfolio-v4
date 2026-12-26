@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "Aryan Shaw",
   description: "Projects, work, design, films and drawings by Aryan Shaw, an AI engineer in Bengaluru who designs what he builds.",
 };
-export const viewport: Viewport = { themeColor: "#0b1418", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#0b1418", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

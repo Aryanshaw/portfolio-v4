@@ -142,7 +142,7 @@ export function downpour(n: number) {
     void main(){ vec3 B=vec3(46.,24.,46.), v=vec3(6.5,-27.,3.5)*(.85+.3*r.w), p=mod(r.xyz*B+v*uTime-cameraPosition,B)-B*.5; vec3 w=p+cameraPosition; float dist=length(p);
       float sheet=smoothstep(.36,.68,fbm(w.xz*.05-vec2(6.5,3.5)*uTime*.06)); a=(.16+.84*sheet)*k*smoothstep(1.2,4.,dist)*smoothstep(24.,13.,length(p.xz))*smoothstep(12.,8.,abs(p.y)); u=position.y; amb=sky(vec3(0.,1.,0.),7.);
       vec4 e=viewMatrix*vec4(w,1.); vec2 d=normalize((mat3(viewMatrix)*v).xy+vec2(0.,1e-3)); float wd=.007+dist*.0008; e.xy+=d*position.y*(.7+.9*r.w)+vec2(d.y,-d.x)*position.x*wd; if(a<.01) e=vec4(0.,0.,9.,1.); gl_Position=projectionMatrix*e; }`, `
-    varying float a,u; varying vec3 amb; void main(){ gl_FragColor=vec4(amb*vec3(.9,1.,1.08)*a*.5*smoothstep(.5,.1,abs(u)),1.); }`, { add: true, order: 10, uniforms: { k } });
+    varying float a,u; varying vec3 amb; void main(){ gl_FragColor=vec4(amb*vec3(.95,1.,1.04)*a*.8*smoothstep(.5,.1,abs(u)),1.); }`, { add: true, order: 10, uniforms: { k } });
   return Object.assign(me, { amount: k });
 }
 

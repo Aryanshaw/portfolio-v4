@@ -24,7 +24,7 @@ export function model(name: string): Promise<THREE.Group> {
           const s = x as THREE.MeshStandardMaterial;
           const glass = s as THREE.MeshPhysicalMaterial;
           if (glass.transmission > 0) glass.transmission = 0; // set on a brass lantern by mistake, and refraction draws the whole island twice
-          if (!s.userData.w) { s.userData.w = 1; if (s.transparent) { s.transparent = false; s.alphaTest = 0.5; } if (s.map) s.map.anisotropy = 8;
+          if (!s.userData.w) { s.userData.w = 1; if (s.transparent) { s.transparent = false; s.alphaTest = 0.5; } if (s.map) s.map.anisotropy = 4;
             if (/rock_moss/.test(s.name)) { s.metalness = 0; s.metalnessMap = null; } // this scan came with roughness in every channel, and would shine like tin
             else if (s.metalnessMap && !s.aoMap) { s.aoMap = s.metalnessMap; s.aoMapIntensity = 1; } // the scans keep their occlusion in the red channel
             s.userData.wet = /ship|pier|cliff|rock|boulder/.test(name) ? 1 : 0;
@@ -42,7 +42,7 @@ export function model(name: string): Promise<THREE.Group> {
 
 export function texture(url: string, srgb = false) {
   const t = new THREE.TextureLoader(manager).load(url);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

@@ -29,3 +29,5 @@ The page is always drawn at the screen's own resolution. The world behind it is 
 ## Credits
 
 Scanned models, skies and ground textures: [Poly Haven](https://polyhaven.com), CC0. The captain's body: [Human Base Meshes](https://www.blender.org/download/demo-files/) by Blender Studio, CC0. The drake, the serpent, the giant, the raft, trees, palms, terrain, lighthouse, flags, books and sound are made here. Drawings are by Aryan Shaw.
+
+Film posters at the Picture House are alternative posters by independent designers, found through Taste Engine: *The Lighthouse* (signed Gustavo Kaikau), [*The Witch*](https://www.reddit.com/r/MoviePosterPorn/comments/m5ygot/the_witch_2015_945_x_1350/), [*Blade Runner 2049*](https://x.com/PosterEscape/status/1684304080125009920) and, with no designer on record, *The Batman*, *Nosferatu*, *Dune: Part Two* and *The Truman Show*. *Cast Away* is the studio's own poster. They belong to their makers and the studios, and so do the company logos on the Sea Wall.

@@ -10,18 +10,18 @@ export const LINKS = {
   resume: "/Aryan_Resume.pdf",
 };
 
-export type Item = { title: string; line?: string; href?: string; cta?: string; href2?: string; cta2?: string; image?: string; /** When and where, on the card. */ when?: string; /** Two or three numbers worth knowing. */ facts?: [string, string][]; /** The longer account, opened on request. */ log?: { head: string; body: string[] }[]; stack?: string };
-export type Stop = { id: IsleId; label: string; place: string; line: string; items: Item[] };
+export type Item = { title: string; line?: string; href?: string; cta?: string; href2?: string; cta2?: string; image?: string; /** When and where, on the card. */ when?: string; /** Two or three numbers worth knowing. */ facts?: [string, string][]; /** The longer account, opened on request. */ log?: { head: string; body: string[] }[]; stack?: string; /** Anywhere else to go. */ more?: [string, string][] };
+export type Stop = { id: IsleId; label: string; place: string; line: string; items: Item[]; /** On the arrival card, before anyone goes ashore. */ links?: [string, string][] };
 
 const M = "https://medium.com/@aryanrot234/";
 /** A card says it in a line. The log says the rest, to anyone who asks. */
 export const STOPS: Stop[] = [
   { id: "lagoon", label: "Projects", place: "Treasure Lagoon", line: "Four chests. All of them open.", items: [
-    { title: "Melina", line: "A design canvas you edit by talking to it.", when: "2026, live", href: "https://melina.studio/", cta: "Visit", image: "/p/melina.webp", facts: [["Claude, Gemini, Groq", "swappable mid-session"], ["Live", "every edit streams to the canvas"]], stack: "TypeScript, WebSockets, Claude, Gemini, Groq", log: [
+    { title: "Melina Studio", line: "Cursor for canvas. You describe the change, it draws it.", when: "2026, live and open source", href: "https://melina.studio/", cta: "Visit", href2: "https://github.com/melina-studio/melina-studio", cta2: "Source", image: "/p/melina.webp", facts: [["Next.js", "and Konva, for the canvas"], ["Go", "and Postgres, behind it"]], stack: "Next.js, TypeScript, Tailwind, Konva, Go, Fiber, PostgreSQL and WebSockets", log: [
       { head: "What it is", body: ["An infinite canvas, like Figma, with someone on the other side of it. Select a few shapes, say \"make this a flowchart\", and watch it happen in place."] },
-      { head: "What I built", body: ["The canvas itself, shared and live, where the model's tool calls arrive over a WebSocket and change real shapes instead of describing them.", "The part that lets a model see. It is handed the canvas with every shape labelled and measured, so \"the box on the left\" means one particular box.", "One tool schema across three model providers. You can change which model is thinking without losing your place."] },
+      { head: "What I built", body: ["The canvas itself, shared and live, where the model's tool calls arrive over a WebSocket and change real shapes instead of describing them.", "The part that lets a model see. It is handed the canvas with every shape labelled and measured, so \"the box on the left\" means one particular box.", "The front is Next.js, with Konva drawing the shapes. Behind it is a Go server on Fiber, with Postgres keeping every change.", "One set of tools that works across several model providers, so you can change which one is thinking without losing your place."] },
       { head: "The hard part", body: ["Models are good at words and vague about space. Most of the work went into making \"move that a little\" come out the same way twice."] } ] },
-    { title: "Vindex", line: "A litigation workspace that knows Indian tax law.", when: "Live", href: "https://www.vindexindia.com/", cta: "Visit", image: "/p/vindex.webp", facts: [["200k+", "orders, acts and circulars"], ["Notice to reply", "in one workspace"]], log: [
+    { title: "Vindex", line: "A litigation workspace that knows Indian tax law.", when: "Live", href: "https://www.vindexindia.com/", cta: "Visit", image: "/p/vindex.webp", facts: [["200k+", "orders, acts and circulars"], ["Notice to reply", "in one workspace"]], stack: "Next.js, TypeScript, FastAPI, Go, PostgreSQL and Redis", log: [
       { head: "What it is", body: ["A tax notice arrives. Somewhere in two hundred thousand orders are the three that decide it. Vindex finds them, checks that their facts match yours, and drafts the reply from them."] },
       { head: "How it works", body: ["You describe the problem in your own words. It splits into four questions: the facts, the dates, the case law and the statute.", "Each one is searched by meaning. Then the orders are opened and read, and most are let go. An order stays only if its facts fit.", "What survives is set side by side with your notice, with the weak points marked."] },
       { head: "Who it is for", body: ["Lawyers and consultants working in customs, GST, central excise, service tax and foreign trade policy."] } ] },
@@ -46,7 +46,7 @@ export const STOPS: Stop[] = [
       { head: "What I did", body: ["Designed the RLM agent system that took over from the old one. Query performance improved by 80 to 90%.", "Designed MemTool, which decides what a long conversation should keep and what it can drop. Context retention went up by 40%.", "Built the internal tools and MCP servers the agents use, with prompts assembled to suit each tool.", "Worked with the founders on the product itself: what it should do, and what the interface should look like."] } ] },
   ] },
   { id: "yard", label: "Design", place: "The Boatyard", line: "How a thing gets made before anyone sees it.", items: [
-    { title: "Keel first", line: "One sentence on what it is for. If I can't write it, I can't build it.", log: [{ head: "Seen in Melina", body: ["\"Cursor for Canvas\" was the whole brief. So there is a canvas, there is somewhere to talk, and anything that was neither had to argue for its place."] }] },
+    { title: "Keel first", line: "One sentence on what it is for. If I can't write it, I can't build it.", log: [{ head: "Seen in Melina Studio", body: ["\"Cursor for Canvas\" was the whole brief. So there is a canvas, there is somewhere to talk, and anything that was neither had to argue for its place."] }] },
     { title: "Then the ribs", line: "Structure before style. What is on the screen, in what order, and what isn't.", log: [{ head: "Seen in Vindex", body: ["A lawyer needs the answer, then the proof, then the doubt. The page is in that order: the finding first, each source open at the passage that says so, and the weak point marked instead of hidden."] }] },
     { title: "Then the planks", line: "Type, space, and every state. The empty one and the broken one too.", log: [{ head: "Seen in TVA", body: ["Its error is one line: where, how bad, which rule. When it can't check something, it has a separate answer for that, and gives the reason. The unhappy path got as much care as the happy one."] }] },
     { title: "Paint last", line: "Colour and motion, once it already works in bare wood.", log: [{ head: "Seen here", body: ["This sea was grey boxes first. The camera, the order of the islands and the words were settled before anything was allowed to look nice."] }] },
@@ -66,9 +66,9 @@ export const STOPS: Stop[] = [
     { title: "Agents", line: "LangGraph, MCP, retrieval and memory.", log: [{ head: "The longer list", body: ["RAG pipelines, LangChain, LangGraph, RLM, vector search, and models from Anthropic, OpenAI and Groq."] }] },
     { title: "Data", line: "ClickHouse, Postgres and Redis, on AWS and GCP.", log: [{ head: "The longer list", body: ["ClickHouse, PostgreSQL, MongoDB, Redis, Pinecone and Milvus.", "AWS (EC2, S3, SES, SQS, Lambda), GCP, Docker and Nginx. Airbyte and dbt for moving it all around."] }] },
   ] },
-  { id: "harbour", label: "Contact", place: "Lantern Harbour", line: "Someone left the light on.", items: [
-    { title: "Send word", line: "Bengaluru, and open to remote.", href: `mailto:${LINKS.email}`, cta: "Email me", href2: LINKS.linkedin, cta2: "LinkedIn" },
-    { title: "Wanted", line: "Answers to Aryan. Approach with an interesting problem.", href: LINKS.github, cta: "GitHub", href2: LINKS.x, cta2: "X" },
+  { id: "harbour", label: "Contact", place: "Lantern Harbour", line: "Someone left the light on.", links: [["Email", `mailto:${LINKS.email}`], ["X (Twitter)", LINKS.x], ["LinkedIn", LINKS.linkedin], ["GitHub", LINKS.github]], items: [
+    { title: "Send word", line: "Bengaluru, and open to remote.", href: `mailto:${LINKS.email}`, cta: "Email me", href2: LINKS.x, cta2: "X (Twitter)", more: [["LinkedIn", LINKS.linkedin]] },
+    { title: "Wanted", line: "Answers to Aryan. Approach with an interesting problem.", href: LINKS.github, cta: "GitHub", href2: LINKS.x, cta2: "X (Twitter)", more: [["Medium", LINKS.medium]] },
   ] },
 ];
 
