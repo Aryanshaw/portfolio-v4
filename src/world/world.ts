@@ -394,8 +394,8 @@ export class World {
     this.cam.position.copy(n.p); if (m === "sail") { const x = n.p.x - p.x, z = n.p.z - p.z, l = Math.hypot(x, z) || 1, k = above(l, 32 * narrow * Math.min(1, this.zoom), 9) / l; this.cam.position.x = p.x + x * k; this.cam.position.z = p.z + z * k; } // swinging round her, the lens goes round and not across
     const W = this.ocean.waves, rough = m === "sail" ? W.gale.value : 0;
     if (rough > 0.02 || s.rush > 0) { // dry, and with nothing but air between the lens and her deck
-      let y = above(n.p.y, W.height(this.cam.position.x, this.cam.position.z) + 2.2, 1.6); for (const f of [0.3, 0.6]) { const x = lerp(this.cam.position.x, p.x, f), z = lerp(this.cam.position.z, p.z, f); y = above(y, Math.min(n.p.y + 11, (W.height(x, z) + 1.4 - f * (p.y + 9)) / (1 - f)), 1.6); }
-      this.dry = this.dry === null ? y - n.p.y : damp(this.dry, y - n.p.y, 5, dt); this.cam.position.y = Math.max(n.p.y + this.dry, W.height(this.cam.position.x, this.cam.position.z) + 1);
+      const X = this.cam.position.x, Z = this.cam.position.z, vx = s.fx * s.speed, vz = s.fz * s.speed; let y = above(n.p.y, Math.max(W.height(X, Z), W.height(X + vx * 0.35, Z + vz * 0.35), W.height(X + vx * 0.7 + 6, Z + vz * 0.7), W.height(X - 14, Z), W.height(X + 14, Z)) + 2.6, 2.4); /* what is coming counts as much as what is here */ for (const f of [0.3, 0.6]) { const x = lerp(this.cam.position.x, p.x, f), z = lerp(this.cam.position.z, p.z, f); y = above(y, Math.min(n.p.y + 11, (W.height(x, z) + 1.4 - f * (p.y + 9)) / (1 - f)), 1.6); }
+      this.dry = this.dry === null ? y - n.p.y : damp(this.dry, y - n.p.y, y - n.p.y > this.dry ? 11 : 2.6, dt); this.cam.position.y = Math.max(n.p.y + this.dry, W.height(this.cam.position.x, this.cam.position.z) + 1);
     } else { this.dry = null; this.cam.position.y = Math.max(this.cam.position.y, W.height(this.cam.position.x, this.cam.position.z) + 1.5); }
     if (!this.calm) this.cam.position.y += Math.sin(this.t * 0.7) * 0.12;
     this.jolt[0] = damp(this.jolt[0], s.slam, 11, dt); this.jolt[1] = damp(this.jolt[1], clamp(this.wild.shake, 0, 1), 16, dt); // a blow comes in over a few frames, or it looks like a dropped one
