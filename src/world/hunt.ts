@@ -11,9 +11,9 @@ export type Swell = { x: number; z: number; r: number; h: number; t: number; /**
 /** The kraken holds her this long, unless it is hurt enough to let go sooner. */
 export const LET = 17;
 /** Lightning where it does the most good, by part: when, and how bright. Over the squall itself there is more, whenever it likes. */
-const BOLTS: Partial<Record<Act, number[]>> = { raiders: [2.6, 0.7, 8.8, 0.85, 15.2, 0.7], giant: [1.5, 0.8, 3.7, 1, 6.3, 0.75, 9.1, 1, 12.2, 0.7, 16.8, 1], escape: [3.4, 0.9, 9.2, 0.7] };
+const BOLTS: Partial<Record<Act, number[]>> = { raiders: [2.6, 0.7, 8.8, 0.85, 15.2, 0.7], giant: [1.5, 0.8, 3.7, 1, 6.3, 0.75, 9.1, 1, 12.2, 0.7], escape: [5.4, 0.8, 11, 0.7] };
 /** How long each part may last, in seconds. The kraken can be driven off sooner; nothing lasts longer. */
-const LAST: Record<Act, number> = { none: 0, gathering: 11, kraken: 21, raiders: 20, giant: 19, escape: 19, clear: 12 };
+const LAST: Record<Act, number> = { none: 0, gathering: 11, kraken: 21, raiders: 20, giant: 26, escape: 19, clear: 12 };
 const NEXT: Record<Act, Act> = { none: "gathering", gathering: "kraken", kraken: "raiders", raiders: "giant", giant: "escape", escape: "clear", clear: "none" };
 /** How near the worst of it is, at the start and the end of each part. */
 const DREAD: Record<Act, [number, number]> = { none: [0, 0], gathering: [0.05, 0.4], kraken: [0.7, 0.8], raiders: [0.6, 0.85], giant: [0.95, 1], escape: [1, 0.12], clear: [0, 0] };
@@ -25,6 +25,7 @@ const DREAD: Record<Act, [number, number]> = { none: [0, 0], gathering: [0.05, 0
 export class Hunt {
   act: Act = "none"; /** Seconds into this part. */ T = 0; danger = 0; shake = 0; swell: Swell[] = [];
   /** The way out, while there is one. */ way: V | null = null; private out = new V3(); /** How far out she is, 0 to 1. */ gone = 0;
+  /** What stood in the way has been driven off: the way out is shorter. */ eased = false;
   /** Set by whoever is doing the part, when it is over before its time. */ done = false;
   onAct?: (a: Act, was: Act) => void;
   private armed = true; private rest = 0; private hush = 0; private hold = 0; private run = 0; private dir = 0;
@@ -44,7 +45,7 @@ export class Hunt {
   /** Something has struck hard: 1 is as hard as anything does. */
   knock(k: number) { if (!this.calm) this.shake = Math.min(1, this.shake + k); }
   wave(t: number, x: number, z: number, r: number, h: number) { if (this.swell.length > 5) this.swell.shift(); this.swell.push({ x, z, r, h, t }); }
-  to(a: Act) { const was = this.act; this.act = a; this.T = 0; this.done = false; if (a === "escape") { this.gone = this.run = 0; this.way = this.out; } if (a === "clear" || a === "none") this.way = null; this.onAct?.(a, was); }
+  to(a: Act) { const was = this.act; this.act = a; this.T = 0; this.done = false; if (a === "none" || a === "giant") this.eased = false; if (a === "escape") { this.gone = this.run = 0; this.way = this.out; } if (a === "clear" || a === "none") this.way = null; this.onAct?.(a, was); }
 
   update(t: number, dt: number, ship: Ship, raw: number, sailing: boolean) {
     const p = ship.root.position; this.shake = damp(this.shake, 0, 2.6, dt); if (this.swell.length && t - this.swell[0].t > 30) this.swell.shift();
@@ -62,7 +63,7 @@ export class Hunt {
     this.danger = damp(this.danger, d0 + (d1 - d0) * e, a === "clear" ? 1.6 : 0.9, dt); if (!this.on && this.danger < 0.002) this.danger = 0;
     if (late) this.lean(dt, ship, p);
     if (a === "escape") { // whichever way she runs, that is the way out: it swings round to meet her, and she always gets there
-      if (!this.run) this.dir = ship.heading; this.dir += turn(this.dir, ship.heading) * (1 - Math.exp(-0.55 * dt)); this.run += ship.speed * dt; this.gone = Math.max(this.gone, clamp(Math.max(this.T / LAST.escape, this.run / 700), 0, 1));
+      if (!this.run) this.dir = ship.heading; this.dir += turn(this.dir, ship.heading) * (1 - Math.exp(-0.55 * dt)); this.run += ship.speed * dt; this.gone = Math.max(this.gone, clamp(Math.max(this.T / (this.eased ? 13 : LAST.escape), this.run / 700), 0, 1));
       const far = 40 + 640 * (1 - this.gone); this.out.set(p.x + Math.sin(this.dir) * far, 0, p.z - Math.cos(this.dir) * far);
     }
   }
