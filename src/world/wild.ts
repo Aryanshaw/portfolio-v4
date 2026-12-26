@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { model } from "./assets";
 import { canvasTexture, cloth, halo } from "./isles/common";
 import { drake } from "./drake";
+import { Folk } from "./folk";
 import { Break, Burst, DROPS, FIRE, SCARS, SMOKE, VAPOUR, WOUND, type Aim } from "./burst";
 import { BURST, DRAW, Giant, LOOSE } from "./giant";
 import { Hunt, LET } from "./hunt";
@@ -17,8 +18,8 @@ import { FOG, NOISE, SKY, THRU, U, clamp, damp, rng, smooth, weather } from "./s
 import type { Ship } from "./ship";
 import type { Waves } from "./waves";
 
-export type Sight = "serpent" | "spines" | "drake" | "sky" | "ball" | "dutchman" | "spout";
-export const SIGHTS: Sight[] = ["serpent", "spines", "drake", "sky", "ball", "dutchman", "spout"];
+export type Sight = "serpent" | "spines" | "drake" | "sky" | "ball" | "dutchman" | "spout" | "mermaid";
+export const SIGHTS: Sight[] = ["serpent", "spines", "drake", "sky", "ball", "dutchman", "spout", "mermaid"];
 type V = THREE.Vector3; const V3 = THREE.Vector3;
 const mat = (c: number, r: number, o: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o }); m.userData.rim = 0.4; return weather(m); };
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, into: THREE.Object3D, p?: [number, number, number], r?: [number, number, number]) => { const o = new THREE.Mesh(g, m); if (p) o.position.set(...p); if (r) o.rotation.set(...r); o.castShadow = o.receiveShadow = true; o.layers.enable(1); o.frustumCulled = false; into.add(o); return o; };
@@ -44,6 +45,7 @@ export class Wild {
   private sq = new Squall(this.low); spray = new Spray(this.low ? 70 : 150);
   private serp = new Serpent();
   /** What the storm's story is told with. */ air = new Burst(this.low ? 220 : 620, 14); private gap = new Break(); private gapK = 0; private kraken = new Kraken(this.low, this.hunt, this.air); private raiders = new Raiders(this.low, this.hunt, this.air); private giant = new Giant(this.low, this.hunt, this.air); private far = new V3(); private gone = new V3(); private course = 0;
+  /** Who swims with her off the harbour. */ folk = new Folk(this.low); /** How much of the eye they have, 0 to 1: the lens comes down to the water for them. */ company = 0;
   private spines = { g: new THREE.Group(), t: 0, up: 0, owed: 0, b: 0, w: 0, pulse: { value: 0 }, lit: { value: 0 }, inv: { value: new THREE.Matrix4() } };
   /** What she is pointing at, if it is something a gun can hurt: whatever lies under a line from the eye, or near enough. `far` is how far off the eye saw something there. `out` is the place on it. */
   aim(o: V, d: V, far: number, out: V, wide = 1, reach = 1e9): Aim | null { if (!this.hunt.on) return null; const a = this.kraken.pick(o, d, far, wide, this.o1, reach), b = this.raiders.pick(o, d, far, wide, this.o2, reach), c = this.giant.pick(o, d, far, wide, this.o3, reach); let m = a; if (b && (!m || b.score < m.score)) m = b; if (c && (!m || c.score < m.score)) m = c; if (m) out.copy(m === a ? this.o1 : m === b ? this.o2 : this.o3); return m; }
@@ -84,12 +86,12 @@ export class Wild {
 
   private built = false; private out = false;
   async build(tick: () => Promise<unknown>) {
-    this.root.add(this.blast.root, this.sq.root, this.spray.mesh, this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.air.mesh, this.gap.mesh, this.kraken.g, this.kraken.head, this.raiders.g, this.giant.g); this.hunt.onAct = (a) => this.turnTo(a); this.blast.onShock = (hard) => this.shock(hard); for (const g of [this.spines.g, this.wall.g, this.ball, this.dutch.g]) g.visible = false;
-    await this.serp.load(); await tick(); await this.makeSpines(); await tick(); await this.makeWall(tick); await tick(); await this.makeBall(); await tick(); await this.makeDutch(); await tick(); await this.kraken.load(); await tick(); await this.raiders.load(); await tick(); await this.giant.load();
+    this.root.add(this.blast.root, this.sq.root, this.spray.mesh, this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.air.mesh, this.gap.mesh, this.kraken.g, this.kraken.head, this.raiders.g, this.giant.g, this.folk.g); this.hunt.onAct = (a) => this.turnTo(a); this.blast.onShock = (hard) => this.shock(hard); for (const g of [this.spines.g, this.wall.g, this.ball, this.dutch.g]) g.visible = false;
+    await this.serp.load(); await tick(); await this.makeSpines(); await tick(); await this.makeWall(tick); await tick(); await this.makeBall(); await tick(); await this.makeDutch(); await tick(); await this.kraken.load(); await tick(); await this.raiders.load(); await tick(); await this.giant.load(); await tick(); await this.folk.load();
     for (const k of SIGHTS) if (localStorage.getItem("seen-" + k)) this.seen.add(k);
   }
   /** Shows each of them once, far under the sea, so that its first real entrance has nothing left to load. */
-  async warm(tick: () => Promise<unknown>) { for (const g of [this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.spray.mesh, this.air.mesh, this.gap.mesh, this.kraken.g, this.kraken.head, this.raiders.g, this.giant.g, ...this.sq.weather]) { const y = g.position.y; g.position.y = -900; g.visible = true; await tick(); await tick(); g.visible = false; g.position.y = y; } this.built = true; }
+  async warm(tick: () => Promise<unknown>) { for (const g of [this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.spray.mesh, this.air.mesh, this.gap.mesh, this.kraken.g, this.kraken.head, this.raiders.g, this.giant.g, ...this.folk.cast, ...this.sq.weather]) { const y = g.position.y; g.position.y = -900; g.visible = true; await tick(); await tick(); g.visible = false; g.position.y = y; } this.built = true; }
 
   private foam = (x: number, z: number, r: number, k: number) => { if (this.stirs < 8) this.stir[this.stirs++].set(x, z, r, k); };
 
@@ -200,6 +202,7 @@ export class Wild {
     this.attend();
     // and the other ship, which only sails near the graves
     const g = isle("graves"), D = this.dutch, dg = Math.hypot(p.x - g.x, p.z - g.z); if (sailing && !this.hunt.on && D.t < 0 && dg < 520 && dg > 250) { D.t = 0; const f = cam.aspect < 1 ? 150 : 108, r = cam.aspect < 1 ? 40 : 66; D.g.position.set(p.x + ship.fx * f - ship.fz * r, 0, p.z + ship.fz * f + ship.fx * r); D.d.set(ship.fz, 0, -ship.fx).addScaledVector(new V3(ship.fx, 0, ship.fz), 0.8).normalize(); /* across the bow, and in no hurry to be left behind */ } D.g.visible = D.t >= 0 && D.t < 23; if (D.t >= 0) { D.t += dt; const k = (D.k.value = smooth(D.t, 0, 4.5) * (1 - smooth(D.t, 17, 22))); D.g.position.addScaledVector(D.d, 9 * dt); D.g.position.y = -0.4 - 5 * (1 - smooth(D.t, 0, 6)) - 6 * smooth(D.t, 16, 22); D.g.rotation.set(0.035 * Math.sin(t * 0.6), Math.atan2(-D.d.x, -D.d.z), 0.05 * Math.sin(t * 0.8) + 0.06); D.g.updateMatrixWorld(); D.inv.value.copy(D.g.matrixWorld).invert(); for (const l of D.lamps) l.material.opacity = k * (0.85 + 0.15 * Math.sin(t * 1.7)); this.saw("dutchman", k > 0.6 && inView(D.g.position, 330), dt); if (D.t > 23) D.t = dg < 540 ? 24 : -1; }
+    if (this.folk.on) this.next = Math.max(this.next, t + 25); this.folk.update(t, dt, ship, waves, cam, sailing, at === "harbour", calm, !this.hunt.on && this.storm < 0.1 && q.t < 0, isle("harbour"), this.foam); /* the serpent keeps away from company */ { const m = this.folk.woman; if (m && sailing) this.saw("mermaid", inView(m, 110), dt, 3, 0.3); this.company = damp(this.company, m && sailing ? 1 : 0, m ? 0.9 : 0.5, dt); }
     this.blast.update(t, p); this.spray.update(t); this.air.update(t, dt); for (let i = this.stirs; i < 8; i++) this.stir[i].w = 0;
   }
   /** The squall rains only where it stands. Once its story has begun the rain goes where she goes, and when she is through, it stops, wherever that is. */

@@ -142,6 +142,19 @@ export class Sound {
     if (this.deaf) return; this.duck(0.05, 3.2, 3.5); if (!this.play("crack", 1.3 * hard, 0.55)) this.burst(4200, 200, 0.7, 1.4 * hard, 0, "bandpass"); this.play("gun", 1.2 * hard, 0.42, 0.02); this.play("slam", 1.1 * hard, 0.4, 0.05);
     this.thud(58, 17, 4.2, 1.5 * hard, 0, "sine", 0.012); this.thud(92, 26, 2.4, 1 * hard, 0.03, "sine", 0.01); this.burst(420, 45, 7, 1.7 * hard, 0.04); this.play("roll", 1 * hard, 0.5, 0.5); this.play("roll", 0.8 * hard, 0.36, 2.4, 900); this.burst(1900, 260, 9, 0.5 * hard, 2.2, "lowpass", 2.4); this.play("wave", 0.8 * hard, 0.45, 4.2);
   }
+  /** The harbour's company: a dolphin breathing out, a body going under, their talk, and a woman's voice a long way off. */
+  folk(what: string, loud: number) {
+    if (this.deaf) return; const c = this.ctx!, n = c.currentTime;
+    if (what === "blow") { this.burst(2600, 700, 0.42, 0.13 * loud, 0, "bandpass", 0.02); this.burst(900, 500, 0.3, 0.06 * loud, 0.32, "bandpass", 0.12); }
+    else if (what === "splash") { this.burst(3000, 500, 0.7, 0.2 * loud, 0, "bandpass", 0.015); this.thud(150, 60, 0.25, 0.12 * loud); }
+    else if (what === "click") { const k = 6 + Math.floor(Math.random() * 9); for (let i = 0; i < k; i++) this.burst(7200, 5200, 0.014, 0.05 * loud, i * (0.045 + 0.02 * Math.sin(i))); const o = c.createOscillator(), g = c.createGain(), b = n + 0.5 + Math.random() * 0.4, f = 5200 + Math.random() * 1600; o.frequency.setValueAtTime(f, b); o.frequency.exponentialRampToValueAtTime(f * 1.7, b + 0.22); o.frequency.exponentialRampToValueAtTime(f * 1.15, b + 0.5); g.gain.setValueAtTime(0, b); g.gain.linearRampToValueAtTime(0.012 * loud, b + 0.08); g.gain.linearRampToValueAtTime(0, b + 0.5); o.connect(g).connect(this.fx); o.start(b); o.stop(b + 0.55); }
+    else if (what === "song") { // four long notes, each leaning into the next, and the bay giving them back
+      const out = c.createGain(), echo = c.createDelay(2), back = c.createGain(), soft = c.createBiquadFilter(); out.gain.value = 0.11 * loud; echo.delayTime.value = 0.83; back.gain.value = 0.46; soft.type = "lowpass"; soft.frequency.value = 1700; out.connect(soft).connect(this.fx); soft.connect(echo).connect(back).connect(echo); back.connect(this.fx);
+      const tune = [[0, 440], [1.9, 523.25], [3.6, 493.88], [5.4, 329.63]], end = 8.4, g = c.createGain(), vib = c.createOscillator(), deep = c.createGain(); g.gain.setValueAtTime(0, n); vib.frequency.value = 5.1; deep.gain.setValueAtTime(0, n); deep.gain.linearRampToValueAtTime(7, n + 3); vib.connect(deep); vib.start(n); vib.stop(n + end); g.connect(out);
+      for (const [k, v] of [[1, 1], [2, 0.32], [3, 0.1]]) { const o = c.createOscillator(), a = c.createGain(); a.gain.value = v; deep.connect(o.detune); for (const [i, [at, hz]] of tune.entries()) { if (!i) o.frequency.setValueAtTime(hz * k * 0.97, n); o.frequency.setTargetAtTime(hz * k, n + at, i ? 0.13 : 0.2); } o.connect(a).connect(g); o.start(n); o.stop(n + end); }
+      for (const [at] of tune) { g.gain.linearRampToValueAtTime(0.95, n + at + 0.75); g.gain.linearRampToValueAtTime(0.5, n + at + 1.65); } g.gain.linearRampToValueAtTime(0, n + end); setTimeout(() => { back.disconnect(); out.disconnect(); }, (end + 7) * 1000);
+    }
+  }
   /** A war horn from another deck: two rough notes, a fifth apart, swelling. */
   horn() {
     if (this.deaf) return; const c = this.ctx!, n = c.currentTime, f = c.createBiquadFilter(), g = c.createGain(); f.type = "lowpass"; f.Q.value = 1.4; f.connect(g).connect(this.fx); f.frequency.setValueAtTime(180, n); f.frequency.linearRampToValueAtTime(1100, n + 0.7); f.frequency.linearRampToValueAtTime(700, n + 2); f.frequency.linearRampToValueAtTime(160, n + 3.2); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(0.3, n + 0.35); g.gain.linearRampToValueAtTime(0.38, n + 1.8); g.gain.linearRampToValueAtTime(0, n + 3.2);
