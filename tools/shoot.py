@@ -5,7 +5,7 @@ SPEC, the shots a visitor sees:  title  sail  letter  night/12 (off the harbour,
 SPEC, a free camera:  NAME=ANCHOR:px,py,pz,lx,ly,lz,fov[,mood[,shadowRadius[,dof]]]
   metres, y up, relative to the anchor and turned with its heading.
   ANCHOR: an isle id | ship | helm (the ship at full sail) | sea (by the ship, but heights measured from the water under the camera) | bottle | captain.ship | captain.ISLE | serpent | spines | drake | sky | ball | dutch
-          | maid/gaze+2 | dolphin/0+12 | giant+9 | kraken+6 | eye+11 | raiders+8 (so many seconds into its part of the story)
+          | maid/gaze+2 | dolphin/0+12 | dolphin/leap | giant+9 | kraken+6 | eye+11 | raiders+8 (so many seconds into its part of the story)
   e.g.  face=captain.lagoon:0.6,1.2,1.8,0,0.9,0,30      hull=ship:12,2,20,0,4,0,40,gold
 --waterline    how far waves.height() is from the surface as drawn, in metres, by distance from the camera
 --scale S     draw the world at S of the screen's size, as the page does on a slower machine (0.5 is its floor)
@@ -52,6 +52,7 @@ JS = r'''async ([spec, free, ms, n, dt, wl, scale]) => {
     const cap = (root) => { let r; root.traverse((o) => { if (!r && o.userData.captain) r = o; }); return r; };
     const [story, sec] = id.split('+'), her = () => { const o = w.ship.root.clone(false), m = X.folk.maids.all[0]; o.position.set(m.p.x, m.H, m.p.z); o.rotation.set(0, m.h, 0); o.updateMatrixWorld(); return o; }, fin = (n) => () => { const o = w.ship.root.clone(false), b = X.folk.pod.all[n]; o.position.set(b.p.x, b.H, b.p.z); o.rotation.set(0, b.h, 0); o.updateMatrixWorld(); return o; }, cast = { giant: () => X.giant.g, kraken: () => X.kraken.g, eye: () => X.kraken.head, raiders: () => { const o = w.ship.root.clone(false); const r = X.raiders.ships[0]; o.position.copy(r.p); o.rotation.y = -r.h; o.updateMatrixWorld(); return o; } };
     if (story.startsWith('maid/')) { set.maid(story.slice(5) + '+' + (sec || 0)); X.folk.maids.posed = true; anchor = her(); }
+    else if (story === 'dolphin/leap') { set.night(1); const B = X.folk.pod.all; let n = 0, k = -1; for (; n < 60 * 60 && (k < 0 || n < 60 * 9); n++) { s.throttle = s.speed = 6; w.step(one); k = B.findIndex((b) => b.here && b.air && b.v.y > 1 && b.p.y > b.H); } run(Math.round(60 * (+sec || 0))); anchor = fin(k)(); } // one of them just out of the water, the ship going gently
     else if (story.startsWith('dolphin/')) { set.night(sec || 12); anchor = fin(+story.slice(8))(); }
     else if (cast[story]) { set.act((story === 'eye' ? 'kraken' : story) + '+' + (sec || 0)); anchor = cast[story](); }
     else if (wild[id]) { set[id](); anchor = wild[id](); }
