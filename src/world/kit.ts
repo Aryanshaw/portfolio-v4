@@ -31,9 +31,15 @@ export function kit(name: string, split = false, sway = 0): Promise<Part[][]> {
   return p;
 }
 
-/** Palm rings and jungle bark, so trunks don't read as pipes. */
-const bark = (rings: boolean) => `{ vec3 P=vAirPos; float up=1.-smoothstep(.0,.6,abs(normalize((vec4(vNormal,0.)*viewMatrix).xyz).y)); float a=fbm(vec2((P.x+P.z)*5.,P.y*1.1)), b=fbm(vec2((P.x-P.z)*17.,P.y*5.)); float ring=${rings ? "smoothstep(.55,.95,sin(P.y*11.+a*2.5)*.5+.5)" : "0."}; float moss=${rings ? "0." : "smoothstep(.5,.7,fbm(P.xz*1.3+P.y*.35))"};
-  diffuseColor.rgb*=mix(1.,(.38+.95*a)*(.62+.7*b)*(1.-.4*ring),.35+.65*up); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.075,.022)*(.5+a),moss*.75); }`;
+/** Palm rings, so trunks don't read as pipes. */
+const RINGS = `{ vec3 P=vAirPos; float up=1.-smoothstep(.0,.6,abs(normalize((vec4(vNormal,0.)*viewMatrix).xyz).y)); float a=fbm(vec2((P.x+P.z)*5.,P.y*1.1)), b=fbm(vec2((P.x-P.z)*17.,P.y*5.)); float ring=smoothstep(.55,.95,sin(P.y*11.+a*2.5)*.5+.5);
+  diffuseColor.rgb*=mix(1.,(.38+.95*a)*(.62+.7*b)*(1.-.4*ring),.35+.65*up); }`;
+/** Jungle bark: long furrows, laid on from the two sides of the world so that they run round a trunk without a seam. A little moss where it stays damp. */
+const FURROWS = `float furrow(vec2 p){ return fbm(p*vec2(17.,2.7))*.62+fbm(p*vec2(43.,8.3)+.37)*.38; }
+float barkH(vec3 p,vec2 w){ return w.x*furrow(p.zy)+w.y*furrow(p.xy+9.1); }`;
+const BARK = `float barkUp; vec2 barkW; float barkAt; { vec3 P=vAirPos, n=normalize((vec4(vNormal,0.)*viewMatrix).xyz); barkW=pow(abs(n.xz)+.02,vec2(3.)); barkW/=barkW.x+barkW.y; barkUp=1.-smoothstep(.25,.8,abs(n.y)); barkAt=barkH(P,barkW); float broad=fbm(vec2(P.x-P.z,P.y*.6)*1.7), moss=smoothstep(.5,.78,fbm(P.xz*1.3+P.y*.35));
+  diffuseColor.rgb*=mix(.92,(.5+1.02*smoothstep(.22,.72,barkAt))*(.78+.44*broad),.4+.6*barkUp); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.066,.026)*(.5+barkAt),moss*.42); }`;
+const BARK_RELIEF = `{ float far=length(cameraPosition-vAirPos); if(far<45.){ vec3 N=normalize((vec4(normal,0.)*viewMatrix).xyz), T=normalize(vec3(N.z,.001,-N.x)); float e=.012+far*.0011; N=normalize(N-T*(barkH(vAirPos+T*e,barkW)-barkAt)*(.034*barkUp*(1.-smoothstep(25.,45.,far)))/e); normal=normalize((viewMatrix*vec4(N,0.)).xyz); } }`;
 
 function swaying(mat: THREE.MeshStandardMaterial, k: number) {
   if (mat.userData.sway) return;
@@ -52,9 +58,12 @@ function swaying(mat: THREE.MeshStandardMaterial, k: number) {
         if(uGust.w>.01){ vec2 q=(wp.xz-uGust.xy)/uGust.z; float g=uGust.w*exp(-dot(q,q)), up=min(h,9.); off.xz+=uGustDir*g*up*(.2+.07*sin(uTime*7.+ph*3.)); off+=vec3(1.,.7,-.8)*sin(uTime*11.+wp.x*2.3+wp.y*1.9)*g*.05*min(up,4.); }
         mat3 im=mat3(instanceMatrix); transformed+=transpose(im)*off/dot(im[0],im[0]); }
       #endif`);
-    if (/trunk|bark/.test(mat.name)) s.fragmentShader = s.fragmentShader.replace("#include <roughnessmap_fragment>", bark(mat.name === "palm_trunk") + "\n#include <roughnessmap_fragment>").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif(length(cameraPosition-vAirPos)<60.) normal=relief(normal,vAirPos,5.,.055);");
+    if (mat.name === "palm_trunk") s.fragmentShader = s.fragmentShader.replace("#include <roughnessmap_fragment>", RINGS + "\n#include <roughnessmap_fragment>").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif(length(cameraPosition-vAirPos)<60.) normal=relief(normal,vAirPos,5.,.055);");
+    else if (/trunk|bark/.test(mat.name)) s.fragmentShader = s.fragmentShader.replace("void main() {", FURROWS + "\nvoid main() {").replace("#include <roughnessmap_fragment>", BARK + "\n#include <roughnessmap_fragment>").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + BARK_RELIEF);
     else s.fragmentShader = s.fragmentShader.replace("#include <roughnessmap_fragment>", "diffuseColor.rgb*=vTint;\n#include <roughnessmap_fragment>");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vTint;");
+    // a flat spray gives itself away edge on: thin it out as it turns, and light both its faces as the part of the crown they are
+    if (mat.name === "grove_leaf") s.fragmentShader = s.fragmentShader.replace("#include <alphatest_fragment>", "{ vec3 q=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))); diffuseColor.a*=smoothstep(.1,.5,abs(dot(q,normalize(vViewPosition)))); }\n#include <alphatest_fragment>").replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal=normalize(vNormal);").replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.specularF90=0.;").replace("saturate(dot(n,l.direction))", "max(dot(n,l.direction),.12-.18*dot(n,l.direction))"); // turned from the eye it would otherwise shine like foil
     // a leaf is matt: skip the highlight sums for seven lights, which cost more than everything else in the shot
     s.fragmentShader = s.fragmentShader.replace("#include <shadowmap_pars_fragment>", `#include <shadowmap_pars_fragment>
       #if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF)
@@ -66,7 +75,7 @@ function swaying(mat: THREE.MeshStandardMaterial, k: number) {
       outgoingLight+=diffuseColor.rgb*vec3(1.05,1.15,.55)*uSunCol*thru*(max(0.,-dot(nv,uSunDir))*.27+pow(max(0.,dot(normalize(vAirPos-cameraPosition),uSunDir)),6.)*.2)*smoothstep(.0,.03,g);
       outgoingLight+=reflectedLight.indirectDiffuse*.85*smoothstep(.0,.03,g); } // and take in skylight on both faces
       #include <opaque_fragment>`);
-  }, "sway" + k + (mat.name === "palm_trunk" ? "p" : /trunk|bark/.test(mat.name) ? "b" : ""));
+  }, "sway" + k + (mat.name === "palm_trunk" ? "p" : /trunk|bark/.test(mat.name) ? "b" : mat.name === "grove_leaf" ? "g" : ""));
 }
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), W = new THREE.Vector3();
