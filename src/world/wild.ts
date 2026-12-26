@@ -17,8 +17,8 @@ import { FOG, NOISE, SKY, THRU, U, clamp, damp, rng, smooth, weather } from "./s
 import type { Ship } from "./ship";
 import type { Waves } from "./waves";
 
-export type Sight = "serpent" | "spines" | "drake" | "sky" | "ball" | "dutchman" | "spout";
-export const SIGHTS: Sight[] = ["serpent", "spines", "drake", "sky", "ball", "dutchman", "spout"];
+export type Sight = "serpent" | "spines" | "drake" | "sky" | "ball" | "dutchman" | "spout" | "mermaid";
+export const SIGHTS: Sight[] = ["serpent", "spines", "drake", "sky", "ball", "dutchman", "spout", "mermaid"];
 type V = THREE.Vector3; const V3 = THREE.Vector3;
 const mat = (c: number, r: number, o: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o }); m.userData.rim = 0.4; return weather(m); };
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, into: THREE.Object3D, p?: [number, number, number], r?: [number, number, number]) => { const o = new THREE.Mesh(g, m); if (p) o.position.set(...p); if (r) o.rotation.set(...r); o.castShadow = o.receiveShadow = true; o.layers.enable(1); o.frustumCulled = false; into.add(o); return o; };
@@ -171,7 +171,7 @@ export class Wild {
     this.attend();
     // and the other ship, which only sails near the graves
     const g = isle("graves"), D = this.dutch, dg = Math.hypot(p.x - g.x, p.z - g.z); if (sailing && !this.hunt.on && D.t < 0 && dg < 520 && dg > 250) { D.t = 0; const f = cam.aspect < 1 ? 150 : 108, r = cam.aspect < 1 ? 40 : 66; D.g.position.set(p.x + ship.fx * f - ship.fz * r, 0, p.z + ship.fz * f + ship.fx * r); D.d.set(ship.fz, 0, -ship.fx).addScaledVector(new V3(ship.fx, 0, ship.fz), 0.8).normalize(); /* across the bow, and in no hurry to be left behind */ } D.g.visible = D.t >= 0 && D.t < 23; if (D.t >= 0) { D.t += dt; const k = (D.k.value = smooth(D.t, 0, 4.5) * (1 - smooth(D.t, 17, 22))); D.g.position.addScaledVector(D.d, 9 * dt); D.g.position.y = -0.4 - 5 * (1 - smooth(D.t, 0, 6)) - 6 * smooth(D.t, 16, 22); D.g.rotation.set(0.035 * Math.sin(t * 0.6), Math.atan2(-D.d.x, -D.d.z), 0.05 * Math.sin(t * 0.8) + 0.06); D.g.updateMatrixWorld(); D.inv.value.copy(D.g.matrixWorld).invert(); for (const l of D.lamps) l.material.opacity = k * (0.85 + 0.15 * Math.sin(t * 1.7)); this.saw("dutchman", k > 0.6 && inView(D.g.position, 330), dt); if (D.t > 23) D.t = dg < 540 ? 24 : -1; }
-    if (this.folk.on) this.next = Math.max(this.next, t + 25); this.folk.update(t, dt, ship, waves, cam, sailing, at === "harbour", calm, !this.hunt.on && this.storm < 0.1 && q.t < 0, isle("harbour"), this.foam); // the serpent keeps away from company
+    if (this.folk.on) this.next = Math.max(this.next, t + 25); this.folk.update(t, dt, ship, waves, cam, sailing, at === "harbour", calm, !this.hunt.on && this.storm < 0.1 && q.t < 0, isle("harbour"), this.foam); /* the serpent keeps away from company */ { const m = this.folk.woman; if (m && sailing) this.saw("mermaid", inView(m, 95), dt, 1.4, 0.3); }
     this.spray.update(t); this.air.update(t); for (let i = this.stirs; i < 8; i++) this.stir[i].w = 0;
   }
   /** The squall rains only where it stands. Once its story has begun the rain goes where she goes, and when she is through, it stops, wherever that is. */

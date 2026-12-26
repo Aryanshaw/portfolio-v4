@@ -31,7 +31,7 @@ class Spume {
 }
 
 /** In the harbour, in its own metres: the round the dolphins make, and where a woman comes up, on either side of the pier; the second place is for a tall screen. */
-const BAY = { right: { x: 9.5, z: 69.5, rx: 11, rz: 7, turn: 0.25, at: [3.2, 84], tall: [1.6, 73] }, left: { x: -36, z: 67, rx: 12, rz: 7, turn: -0.3, at: [-19.5, 73.2], tall: [-19.5, 73.2] } };
+const BAY = { right: { x: 9.5, z: 69.5, rx: 11, rz: 7, turn: 0.25, at: [5.4, 81.2], tall: [1.8, 71] }, left: { x: -36, z: 67, rx: 12, rz: 7, turn: -0.3, at: [-19.5, 73.2], tall: [-19.5, 73.2] } };
 
 /** Company on a quiet night. They come only to the water off the harbour, only by moonlight, and only when nothing is hunting her. */
 export class Folk {

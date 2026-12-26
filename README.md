@@ -16,6 +16,7 @@ npm run dev
 | `src/world/squall.ts`, `serpent.ts`, `spray.ts` | The waterspouts, rain and lightning; how the serpent moves; and the water they throw. |
 | `src/world/hunt.ts` | The story of the storm: its parts, how long each lasts, how bad it is, and which way is out. |
 | `src/world/kraken.ts`, `raiders.ts`, `giant.ts`, `burst.ts` | Who is in it: the arms, the black sails, what stands up; and the water, smoke and fire they throw. |
+| `src/world/folk.ts`, `pod.ts`, `mermaid.ts` | Who swims with her by moonlight off the harbour: when they come, the dolphins, the women, and how anything under the surface is drawn. |
 | `src/world/isles/` | One file an island: what stands where, and the camera set-ups. |
 | `src/world/drake.ts` | The drake over the forge: its road through the air, its temper and its fire. |
 | `src/world/crew.ts` | The captain: six poses, breathing, and what he stands or sits on. |
@@ -33,7 +34,7 @@ The page is always drawn at the screen's own resolution. The world behind it is 
 
 ## Credits
 
-Scanned models, skies and ground textures: [Poly Haven](https://polyhaven.com), CC0. The captain's body: [Human Base Meshes](https://www.blender.org/download/demo-files/) by Blender Studio, CC0. The drake, the serpent, the giant, the kraken, the raft, trees, palms, terrain, lighthouse, flags, books, and the sound of sea, wind and rain are made here. Drawings are by Aryan Shaw.
+Scanned models, skies and ground textures: [Poly Haven](https://polyhaven.com), CC0. The bodies of the captain and the mermaids: [Human Base Meshes](https://www.blender.org/download/demo-files/) by Blender Studio, CC0. The drake, the serpent, the giant, the kraken, the raft, the dolphins, the mermaids' tails, scales and hair, trees, palms, terrain, lighthouse, flags, books, and the sound of sea, wind and rain are made here. Drawings are by Aryan Shaw.
 
 Film posters at the Picture House are alternative posters by independent designers, found through Taste Engine: *The Lighthouse* (signed Gustavo Kaikau), [*The Witch*](https://www.reddit.com/r/MoviePosterPorn/comments/m5ygot/the_witch_2015_945_x_1350/), [*Blade Runner 2049*](https://x.com/PosterEscape/status/1684304080125009920) and, with no designer on record, *The Batman*, *Nosferatu*, *Dune: Part Two* and *The Truman Show*. *Cast Away* is the studio's own poster. They belong to their makers and the studios, and so do the company logos on the Sea Wall.
 

@@ -15,6 +15,7 @@ import Turn, { flip, onFull, whole } from "./Turn";
 const SEEN: Record<Sight, [string, string]> = {
   serpent: ["The big green one", "It used to be a carp. Then it lost its temper."], spines: ["Those are not rocks", "It's a king of some kind. Don't make eye contact."], drake: ["Something over the volcano", "If the tail goes out, that's bad."],
   sky: ["You hit the sky", "Good afternoon, good evening and good night."], ball: ["A passenger", "Good listener. Strong grip."], dutchman: ["A ship that isn't there", "Do not accept a job from the captain."], spout: ["That was a waterspout", "Your new course is wherever this leaves you."],
+  mermaid: ["Someone in the water", "Don't sign anything, and keep your voice."],
 };
 const slug = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const where = (s: State) => (s.mode === "letter" ? "#about" : s.isle && (s.mode === "isle" || s.mode === "voyage") ? `#${slug(stop(s.isle).label)}${s.item >= 0 && s.mode === "isle" ? "/" + (slug(stop(s.isle).items[s.item].title) || s.item + 1) : ""}` : s.mode === "sail" ? "#sea" : "");
@@ -182,7 +183,7 @@ export default function Voyage() {
       {s.mode === "sail" && <Chart world={world} />}
       {s.mode === "sail" && (
         <section className="helm">
-          {s.near ? <button className="go" onClick={() => go(s.near!)}>Drop anchor at {stop(s.near).place}</button> : <p><span className="keys">WASD to steer, Shift to run. Drag to look, scroll to stand back, click to fire.</span><span className="touch">Drag to look around, tap to fire.</span>{seen.length > 0 && <span className="tally">{seen.length} of 7 strange things found</span>}</p>}
+          {s.near ? <button className="go" onClick={() => go(s.near!)}>Drop anchor at {stop(s.near).place}</button> : <p><span className="keys">WASD to steer, Shift to run. Drag to look, scroll to stand back, click to fire.</span><span className="touch">Drag to look around, tap to fire.</span>{seen.length > 0 && <span className="tally">{seen.length} of 8 strange things found</span>}</p>}
           <div className="touch wheel"><button aria-label="Steer left" onPointerDown={() => wheel(-1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&larr;</button><button style={{ marginLeft: "auto", marginRight: "0.7rem" }} onPointerDown={() => run(true)} onPointerUp={() => run(false)} onPointerLeave={() => run(false)} onContextMenu={(e) => e.preventDefault()}>Run</button><button aria-label="Steer right" onPointerDown={() => wheel(1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&rarr;</button></div>
         </section>
       )}
