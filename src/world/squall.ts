@@ -42,7 +42,7 @@ export class Squall {
           // it winds: higher up it is further round, and it climbs as it goes
           float arc=q.x; vec2 p=vec2(arc+t*11.,(q.y+arc*.10)*1.5-t*.8); float n=heap(p), nu=heap(p+vec2(16.,30.)), lay=.5+.5*sin((q.y+arc*.17)*.075+n*13.+wob*5.);
           vec3 D=normalize(vP-cameraPosition), side=vec3(D.z,0.,-D.x), N=normalize(side*-e+vec3(0.,.35-.9*smoothstep(.45,.9,h),0.)-D*c); // which way this part of the drum looks
-          float al=smoothstep(1.04,.90,abs(s)+(.48-n)*1.1)*smoothstep(.98,.70,h+(.48-n)*.8), hang=smoothstep(.30,.02,h), veil=textureLod(uNoise,vec2(arc*.0011+t*.0012,h*.02+t*.004),0.).r; al*=mix(1.,smoothstep(.25,.72,veil)*.85+.1,hang)*smoothstep(0.,.02,h)*k; if(al<.004) discard;
+          float al=smoothstep(1.04,.90,abs(s)+(.48-n)*1.1)*smoothstep(.98,.70,h+(.48-n)*.8), hang=smoothstep(.30,.02,h), ra=arc+q.y*.55, veil=textureLod(uNoise,vec2(ra*.0009+t*.0012,q.y*.0011+t*.004),0.).r*.62+textureLod(uNoise,vec2(ra*.0041-t*.002,q.y*.0008+.4+t*.006),0.).r*.38; /* blown aslant, broad falls with finer ones in them */ al*=mix(1.,smoothstep(.24,.78,veil)*.75+.2,hang)*smoothstep(0.,.02,h)*k; if(al<.004) discard;
           vec3 amb=sky(vec3(0.,1.,0.),7.), air=airColor(D); float relief=clamp((n-nu)*7.,-1.,1.), sun=max(0.,dot(N,uSunDir)+.12), mass=smoothstep(.3,.72,n);
           vec3 col=mix(amb*vec3(.10,.125,.145),air*.30,.12+.30*h*h)*(.6+.5*mass)*(.84+.24*lay)*(1.+.5*relief); col*=mix(1.,.62,smoothstep(.42,.52,h)*smoothstep(.8,.55,h)); // the shelf hangs over its own shadow
           col+=uSunCol*vec3(1.,.93,.86)*sun*(.004+.045*mass*max(0.,.25+relief))*smoothstep(.2,.7,h);
