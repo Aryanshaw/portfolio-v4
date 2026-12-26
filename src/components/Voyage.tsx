@@ -1,4 +1,5 @@
 "use client";
+import { pageview } from "@vercel/analytics";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -87,6 +88,9 @@ export default function Voyage() {
     })();
     return () => { gone = true; w?.dispose(); world.current = null; };
   }, [goTo]);
+  // to anyone counting, all of this is one page: say which island was visited
+  const spot = where(s).slice(1).split("/")[0];
+  useEffect(() => { if (ready && !shut && spot) pageview({ route: `/${spot}`, path: `/${spot}` }); }, [spot, ready, shut]);
   // the address follows the ship, and the back button turns it round
   useEffect(() => { if (!ready || shut) return; const h = where(s); if (h !== location.hash) history.pushState(null, "", h || location.pathname + location.search); }, [s, ready, shut]);
   useEffect(() => { const f = () => { if (been && where(world.current?.state ?? START) !== location.hash) goTo(location.hash, true); }; addEventListener("popstate", f); return () => removeEventListener("popstate", f); }, [goTo]);
