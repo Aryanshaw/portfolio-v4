@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { U, SKY, RAW_NOISE as NOISE, blit, clamp, pass, smooth } from "./shared";
 import type { Mood } from "./moods";
 import type { Ocean } from "./ocean";
-import { LENGTHS } from "./waves";
+import { LENGTHS, RING } from "./waves";
 
 /** Where the fog is cut into four, in metres out. */
 const FAR = [0, 14, 45, 140, 600];
@@ -109,12 +109,12 @@ export class Post {
       for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ ivec2 g=clamp(p+ivec2(x,y),ivec2(0),M); vec3 c=Y(texelFetch(s,g,0).rgb); m+=c; v+=c*c; lo=min(lo,c); hi=max(hi,c); float d=texelFetch(z,g,0).r; near=min(near,d); away=max(away,d); }
       m/=9.; v=sqrt(max(v/9.-m*m,0.))*1.25+.004; lo-=.002; hi+=.002; if((1.-near)<=(1.-away)*1.12){ lo=max(lo,m-v); hi=min(hi,m+v); } // the edge of something, or a rope, may be one pixel in nine: the average would rub it out
       A=vec4(lo+vec3(0.,.5,.5),1.); B=vec4(hi+vec3(0.,.5,.5),1.); }`, { s: { value: null }, z: { value: null } }); private box!: THREE.WebGLRenderTarget;
-  private mTaa = pass(`out vec4 o; uniform float H; uniform sampler2D s,h,lo,hi; uniform highp sampler2D z; uniform vec2 jit; uniform mat4 back,toHull,hullBack,inv,was; uniform float cut; uniform vec3 eye; uniform sampler2D d0,d1,e0,e1,k0,k1; uniform vec4 w0,w1;
+  private mTaa = pass(`out vec4 o; uniform float H; uniform sampler2D s,h,lo,hi; uniform highp sampler2D z; uniform vec2 jit; uniform mat4 back,toHull,hullBack,inv,was; uniform float cut; uniform vec3 eye; uniform sampler2D d0,d1,e0,e1,k0,k1; uniform vec4 w0,w1,uRing[4],uRingWas[4]; ${RING}
     float K(sampler2D k,vec4 w,vec2 x){ vec2 q=(x-w.xy)/w.z+.5; return max(abs(q.x-.5),abs(q.y-.5))<.49?textureLod(k,q,0.).g:0.; }
     // water is carried up, down and along by the waves: find which water this is, and where it was
-    vec4 sea(vec4 n,vec4 b,float near_){ vec4 w=inv*n; vec3 p=w.xyz/w.w; if(abs(p.y)>8.||distance(p,eye)>320.) return b; vec2 x=p.xz; vec3 d=vec3(0.);
-      for(int i=0;i<2;i++){ d=textureLod(d0,x/${LENGTHS[0].toFixed(2)}+H,0.).xyz+textureLod(d1,x/${LENGTHS[1].toFixed(2)}+H,0.).xyz; x=p.xz-d.xz; } d.y+=K(k1,w1,x); if(abs(d.y-p.y)>near_) return b;
-      vec3 e=textureLod(e0,x/${LENGTHS[0].toFixed(2)}+H,0.).xyz+textureLod(e1,x/${LENGTHS[1].toFixed(2)}+H,0.).xyz; e.y+=K(k0,w0,x); return was*vec4(p+e-d,1.); }
+    vec4 sea(vec4 n,vec4 b,float near_){ vec4 w=inv*n; vec3 p=w.xyz/w.w; if(abs(p.y)>16.||distance(p,eye)>320.) return b; vec2 x=p.xz; vec3 d=vec3(0.);
+      for(int i=0;i<2;i++){ d=textureLod(d0,x/${LENGTHS[0].toFixed(2)}+H,0.).xyz+textureLod(d1,x/${LENGTHS[1].toFixed(2)}+H,0.).xyz; x=p.xz-d.xz; } d.y+=K(k1,w1,x); if(uRing[0].w>0.) d.y+=ringH(uRing,x); if(abs(d.y-p.y)>near_) return b;
+      vec3 e=textureLod(e0,x/${LENGTHS[0].toFixed(2)}+H,0.).xyz+textureLod(e1,x/${LENGTHS[1].toFixed(2)}+H,0.).xyz; e.y+=K(k0,w0,x); if(uRingWas[0].w>0.) e.y+=ringH(uRingWas,x); return was*vec4(p+e-d,1.); }
     vec3 Y(vec3 c){ return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); } vec3 R(vec3 c){ return vec3(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z); }
     vec3 old(vec2 uv,vec2 S){ vec2 p=uv*S,c=floor(p-.5)+.5,f=p-c,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2,a=(c-1.)/S,b=(c+w2/w)/S,d=(c+2.)/S; // Catmull-Rom, so what is carried over isn't softened a little more each time
       vec4 q=vec4(texture(h,vec2(b.x,a.y)).rgb,1.)*w.x*w0.y+vec4(texture(h,vec2(a.x,b.y)).rgb,1.)*w0.x*w.y+vec4(texture(h,b).rgb,1.)*w.x*w.y+vec4(texture(h,vec2(d.x,b.y)).rgb,1.)*w3.x*w.y+vec4(texture(h,vec2(b.x,d.y)).rgb,1.)*w.x*w3.y; return max(q.rgb/q.a,0.); }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { U, NOISE, RAW_NOISE, SKY, FOG, blit, clamp, damp, pass } from "./shared";
-import { Waves, LENGTHS, SHOAL, WIND, gains } from "./waves";
+import { Waves, LENGTHS, RING, SHOAL, WIND, gains } from "./waves";
 import { ISLES } from "./layout";
 import { bowSpray } from "./fx";
 import { spindrift } from "./spray";
@@ -92,7 +92,7 @@ export class Ocean {
       uLand: { value: null }, uLandBox: { value: Array.from({ length: LANDS }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) },
       uDeep: { value: new THREE.Color(0.004, 0.03, 0.045) }, uScat: { value: new THREE.Color(0.01, 0.16, 0.17) }, uShal: { value: new THREE.Color(0.06, 0.5, 0.46) },
       uGlow: { value: 0 }, uClear: { value: 0.3 }, uSea: this.waves.sea,
-      uBow: { value: this.bow }, uShip: { value: new THREE.Vector4(1e6, 0, 0, 1) }, uLost: { value: this.waves.lost }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uHs: { value: 1 }, uBot: { value: new THREE.Vector4(1e6, 1e6, 1, 0) }, uDrop: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -99, 1)) }, uPatch: { value: new THREE.Vector4() }, uDrops: { value: 0 }, uPix: { value: 0.001 }, uYaw: { value: 0 }, uWind: { value: new THREE.Vector2(...(WIND as [number, number])) },
+      uBow: { value: this.bow }, uShip: { value: new THREE.Vector4(1e6, 0, 0, 1) }, uLost: { value: this.waves.lost }, uRing: this.waves.ring, uRingWas: this.waves.ringWas, uGain: { value: new THREE.Vector3(1, 1, 1) }, uHs: { value: 1 }, uBot: { value: new THREE.Vector4(1e6, 1e6, 1, 0) }, uDrop: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -99, 1)) }, uPatch: { value: new THREE.Vector4() }, uDrops: { value: 0 }, uPix: { value: 0.001 }, uYaw: { value: 0 }, uWind: { value: new THREE.Vector2(...(WIND as [number, number])) },
     };
     const land = new THREE.DataArrayTexture(new Uint16Array(LANDS).fill(THREE.DataUtils.toHalfFloat(-60)), 1, 1, LANDS);
     land.format = THREE.RedFormat; land.type = THREE.HalfFloatType; land.needsUpdate = true;
@@ -104,18 +104,19 @@ export class Ocean {
     const mat = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, uniforms: this.u, transparent: true, depthWrite: true, side: THREE.DoubleSide,
       vertexShader: `precision highp float; precision highp sampler2D; in vec3 position; uniform mat4 projectionMatrix, viewMatrix; uniform vec3 cameraPosition; uniform float uYaw;
-        uniform sampler2D d0,d1,d2,uWake; uniform vec4 uWakeBox,uShip; ${LAND}
+        uniform sampler2D d0,d1,d2,uWake; uniform vec4 uWakeBox,uShip,uRing[4]; ${LAND} ${RING}
         out vec3 vP; out vec2 vX; out float vH; flat out vec3 vAmb; ${SKY}
         void main(){ float u=position.x, r=position.y, a=uYaw+3.14159265*(.3*u+.7*u*u*u), cell=max(position.z,r*3.14159265*(.3+2.1*u*u)*${(2 / opts.ang).toFixed(6)}), e=log2(cell)-.3;
           vec2 x=vec2(cos(a),sin(a))*r+cameraPosition.xz; float sh=smoothstep(.6,9.,-landH(x));
           vec3 d=textureLod(d0,${at(0, "x")},${lod(0)}).xyz*mix(${SHOAL[0].toFixed(3)},1.,sh)+textureLod(d1,${at(1, "x")},${lod(1)}).xyz*mix(${SHOAL[1].toFixed(3)},1.,sh); if(cell<2.) d+=textureLod(d2,${at(2, "x")},${lod(2)}).xyz;
           vec2 w=(x-uWakeBox.xy)/uWakeBox.z+.5; if(w.x>0.&&w.y>0.&&w.x<1.&&w.y<1.) d.y+=textureLod(uWake,w,0.).g;
+          if(uRing[0].w>0.) d.y+=ringH(uRing,x);
           { vec2 q=x+d.xz-uShip.xy, l=vec2(dot(q,uShip.zw),dot(q,vec2(-uShip.w,uShip.z))); vec2 h=vec2((l.x+1.5)/16.5,l.y/3.6); d.y-=3.4*smoothstep(1.,.6,dot(h,h)); } // no sea inside the ship
           d*=1.-smoothstep(4000.,8000.,r); vX=x; vAmb=sky(vec3(0.,1.,0.),7.5); vH=d.y; vP=vec3(x.x,0.,x.y)+d; if(r>${(END - 1).toFixed(1)}) vP.y=max(cameraPosition.y,0.); /* the last ring stands up to the horizon, so no sky shows under it */ gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
       fragmentShader: `precision highp float; precision highp sampler2D; in vec3 vP; in vec2 vX; in float vH; flat in vec3 vAmb; out vec4 o;
-        uniform vec3 cameraPosition; uniform float uTime; uniform vec3 uSunDir, uSunCol, uDeep, uScat, uShal, uGain; uniform float uGlow,uSea,uClear,uHs,uPix,uCover; uniform vec2 uWind; uniform vec4 uBot,uDrop[8],uPatch; uniform int uDrops;
+        uniform vec3 cameraPosition; uniform float uTime; uniform vec3 uSunDir, uSunCol, uDeep, uScat, uShal, uGain; uniform float uGlow,uSea,uClear,uHs,uPix,uCover; uniform vec2 uWind; uniform vec4 uBot,uDrop[8],uPatch,uRing[4]; uniform int uDrops;
         uniform sampler2D d0,d1,d2,g0,g1,g2,uFoam,uRefl,uWake,uLost; uniform mat4 uReflM; uniform vec4 uWakeBox;
-        ${NOISE}${SKY}${FOG}${LAND}
+        ${NOISE}${SKY}${FOG}${LAND} ${RING}
         vec4 lost(float w){ return textureLod(uLost,vec2((log2(w)+7.)*.0625,.5),0.); }
         void main(){
           vec2 X1=dFdx(vX), X2=dFdy(vX); vec3 toC=cameraPosition-vP; float dist=length(toC); vec3 V=toC/dist; vec2 vh=normalize(toC.xz+1e-4), vs=vec2(-vh.y,vh.x);
@@ -125,6 +126,7 @@ export class Ocean {
           vec4 b1=texture(g1,u1,.8)*k1, b2=texture(g2,u2,2.)*k2, g=texture(g0,u0)*k0+b1+b2; float pinch=-(b1.z+b1.w)*2.4-(b2.z+b2.w)*.7; // where the smaller waves are squeezed together
           mat2 rot=mat2(.8,.6,-.6,.8); vec4 m=texture(g2,rot*u2*3.7,2.2); m.xy=m.xy*rot; g.xy+=m.xy*.3*k2; // the finest ripples are one more, turned, look at the smallest band
           vec2 w=(vX-uWakeBox.xy)/uWakeBox.z+.5; vec4 wk=vec4(0.); if(w.x>.004&&w.y>.004&&w.x<.996&&w.y<.996){ wk=textureLod(uWake,w,0.); vec2 e=vec2(1./768.,0.); g.xy+=vec2(textureLod(uWake,w+e,0.).g-textureLod(uWake,w-e,0.).g,textureLod(uWake,w+e.yx,0.).g-textureLod(uWake,w-e.yx,0.).g)*768./(2.*uWakeBox.z); }
+          if(uRing[0].w>0.){ float r0=ringH(uRing,vX); g.xy+=vec2(ringH(uRing,vX+vec2(1.,0.)),ringH(uRing,vX+vec2(0.,1.)))-r0; }
           vec2 S=vec2(g.x/(1.+max(-.65,g.z)),g.y/(1.+max(-.65,g.w))); // slope of the surface along world x and z
           float crisp=0.; if(uDrops>0&&abs(vP.x-uPatch.x)<uPatch.z&&abs(vP.z-uPatch.y)<uPatch.w) for(int i=0;i<uDrops;i++){ vec4 q=uDrop[i]; vec2 b=vP.xz-q.xy; float d=length(b), a=uTime-q.z, l=abs(q.w), R=a*1.25*sqrt(l)+l*.2, e=(d-R)/(l*(1.1+a*.7)); if(e*e<9.){ float k=exp(-e*e)*exp(-a*(q.w<0.?.75:1.3))*smoothstep(0.,.12,a)*smoothstep(0.,l*.5,d)*(q.w<0.?.75:.42), p=6.2832*(d-R)/l; S+=b/max(d,.05)*cos(p)*k; crisp+=k*pow(max(0.,sin(p)),4.); } } // rings where a finger has touched it
           // the bottle: water climbs it, rings run out from it, and a little froth stays where it rubs
@@ -192,6 +194,7 @@ export class Ocean {
           o=vec4(applyAir(col,cameraPosition,vP),alpha);
         }`,
     });
+    this.moved.uRing = this.waves.ring; this.moved.uRingWas = this.waves.ringWas;
     this.mesh = new THREE.Mesh(disc(opts.ang, opts.step, opts.wide), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
@@ -206,7 +209,7 @@ export class Ocean {
   poke(x: number, z: number, r: number, k: number) { this.poked.set(x, z, r, k); }
 
   /** The shape of the sea now and a frame ago, for whoever has to follow a patch of water from one picture to the next. */
-  moved = { d0: { value: null as THREE.Texture | null }, d1: { value: null as THREE.Texture | null }, e0: { value: null as THREE.Texture | null }, e1: { value: null as THREE.Texture | null }, k1: { value: null as THREE.Texture | null }, k0: { value: null as THREE.Texture | null }, w1: { value: new THREE.Vector4(0, 0, 1, 0) }, w0: { value: new THREE.Vector4(0, 0, 1, 0) } };
+  moved = { d0: { value: null as THREE.Texture | null }, d1: { value: null as THREE.Texture | null }, e0: { value: null as THREE.Texture | null }, e1: { value: null as THREE.Texture | null }, k1: { value: null as THREE.Texture | null }, k0: { value: null as THREE.Texture | null }, w1: { value: new THREE.Vector4(0, 0, 1, 0) }, w0: { value: new THREE.Vector4(0, 0, 1, 0) }, uRing: { value: [] as THREE.Vector4[] }, uRingWas: { value: [] as THREE.Vector4[] } };
   private h = 800;
   setSize(w: number, h: number) { this.h = h; const k = this.reflScale * Math.min(1, Math.sqrt(2.6e6 / (w * h))); this.refl.setSize(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))); } // a mirror broken up by waves needs no more than this
 
@@ -217,7 +220,7 @@ export class Ocean {
     u.d0.value = d[0]; u.d1.value = d[1]; u.d2.value = d[2]; u.g0.value = g[0]; u.g1.value = g[1]; u.g2.value = g[2];
     this.mesh.children[0].visible = this.waves.sea.value > 0.64; this.mesh.children[1].visible = ship.speed > 2.5;
     const m = this.mWake.uniforms, S = this.wakeSize, px = S / 768, X = steps ? Math.round(ship.x / px) * px : this.wakeC.x, Z = steps ? Math.round(ship.z / px) * px : this.wakeC.y; // moved by whole cells, so foam that lies still stays sharp
-    const G = gains(this.waves.sea.value), st = this.waves.stat; u.uGain.value.set(G[0], G[1], G[2]); u.uHs.value = 4 * Math.sqrt(st[0].h * G[0] ** 2 + st[1].h * G[1] ** 2);
+    const G = gains(this.waves.sea.value), st = this.waves.stat, sw = this.waves.swell; u.uGain.value.set(G[0], G[1], G[2]); u.uHs.value = 4 * Math.sqrt(sw.h * G[0] ** 2 + st[1].h * G[1] ** 2);
     m.shift.value.set((X - this.wakeC.x) / S, (Z - this.wakeC.y) / S);
     this.wakeC.set(X, Z);
     m.dt.value = 1 / 60; /* always the same step: given uneven ones, its waves feed on the difference and blow up */ m.speed.value = ship.speed; m.ship.value.set(ship.x - X, ship.z - Z, ship.fx, ship.fz);

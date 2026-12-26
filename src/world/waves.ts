@@ -19,7 +19,7 @@ const breaks = (s: number) => 1.35 + 3.1 * Math.max(0, 1 - s) - 0.45 * Math.max(
 /** The CPU's grids: cells a side, and the shortest wave kept, in cycles across the band's tile. */
 const COARSE = [[128, 41], [64, 22]];
 
-type Grid = { n: number; L: number; m: number; at: Int32Array; k: Float64Array; y: Float64Array; x: Float64Array; z: Float64Array; o: Float64Array; rows: number[] };
+type Grid = { n: number; L: number; m: number; at: Int32Array; k: Float64Array; y: Float64Array; x: Float64Array; z: Float64Array; o: Float64Array; /** What a gale adds to each wave, and to the one that runs against it. */ b: Float64Array; rows: number[] };
 
 export class Waves {
   readonly n: number;
@@ -32,6 +32,18 @@ export class Waves {
   lost!: THREE.DataTexture;
   /** Variance of height and of slope for each band at gain 1. */
   stat = [0, 1, 2].map(() => ({ h: 0, s: 0 }));
+  /** The same for what a full gale brings: its share in step with the waves already there, and its own. */
+  private more = { h1: 0, h2: 0, s1: 0, s2: 0 }; private big!: THREE.DataTexture; private boost!: Float32Array;
+  /** 0 to 1: how much of the long, heavy sea of a cyclone runs under the wind waves. */
+  gale = { value: 0 };
+  /** The gale's part against the wind sea's own gain, so that neither scales the other. */
+  private get lift() { return this.gale.value / gains(this.sea.value)[0]; }
+  /** Variance of height and of slope in the longest band as it runs now, before its gain. */
+  get swell() { const e = this.lift, m = this.more, a = this.stat[0]; return { h: a.h + 2 * e * m.h1 + e * e * m.h2, s: a.s + 2 * e * m.s1 + e * e * m.s2 }; }
+  /** Single great waves, running out in rings from wherever something fell or stepped. */
+  throws: { x: number; z: number; r: number; h: number; t: number }[] = [];
+  /** Middle, how far out the crest is now, and how high; now and a frame ago. */
+  ring = { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }; ringWas = { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) };
   /** Ground under the sea, so waves die on a beach for the CPU too. */
   ground: (x: number, z: number) => number = () => -60;
   private spec: THREE.WebGLRenderTarget;
@@ -61,18 +73,18 @@ export class Waves {
     }
     this.mSpec = pass(`
       layout(location=0) out vec4 a; layout(location=1) out vec4 b;
-      uniform sampler2D h0; uniform float t; uniform vec3 L; const int N=${n};
+      uniform sampler2D h0,big; uniform float t,gale; uniform vec3 L; const int N=${n};
       vec2 cm(vec2 x, vec2 y){ return vec2(x.x*y.x-x.y*y.y, x.x*y.y+x.y*y.x); }
       void main(){
         ivec2 p=ivec2(gl_FragCoord.xy); int c=p.x/N; ivec2 q=ivec2(p.x-c*N,p.y);
         vec2 m=vec2(q.x<N/2?q.x:q.x-N, q.y<N/2?q.y:q.y-N);
         vec2 k=m*6.28318530718/L[c]; float kl=max(length(k),1e-5), ik=1./kl;
-        float w=sqrt(${G}*kl)*t; vec4 s=texelFetch(h0,p,0); vec2 e=vec2(cos(w),sin(w));
+        float w=sqrt(${G}*kl)*t; vec4 s=texelFetch(h0,p,0); if(c==0&&gale>0.) s*=1.+gale*texelFetch(big,q,0).rrgg; vec2 e=vec2(cos(w),sin(w));
         vec2 h=cm(s.xy,e)+cm(s.zw,vec2(e.x,-e.y)); vec2 ih=vec2(-h.y,h.x);
         vec2 dx=ih*k.x*ik, dy=h, dz=ih*k.y*ik, dxx=-h*k.x*k.x*ik, dyx=ih*k.x, dxz=-h*k.x*k.y*ik, dyz=ih*k.y, dzz=-h*k.y*k.y*ik;
         a=vec4(dx.x-dz.y,dx.y+dz.x, dy.x-dxz.y,dy.y+dxz.x);
         b=vec4(dyx.x-dyz.y,dyx.y+dyz.x, dxx.x-dzz.y,dxx.y+dzz.x);
-      }`, { h0: { value: h0 }, t: { value: 0 }, L: { value: new THREE.Vector3(...LENGTHS) } });
+      }`, { h0: { value: h0 }, big: { value: this.big }, gale: { value: 0 }, t: { value: 0 }, L: { value: new THREE.Vector3(...LENGTHS) } });
     this.mFft = pass(`
       layout(location=0) out vec4 a; layout(location=1) out vec4 b;
       uniform sampler2D s0, s1; uniform int sub; uniform bool horiz, two; const int N=${n};
@@ -106,6 +118,8 @@ export class Waves {
     const data = new Float32Array(n * 3 * n * 4);
     // two seas at once: what this wind has raised, and an older swell from further round
     const sys = [{ wp: 1.12, a: 0.021, dir: DIR, p: 3.3, s: 9 }, { wp: 0.76, a: 0.0011, dir: DIR - 0.62, p: 5, s: 26 }];
+    // a cyclone's own sea: 180 m from crest to crest, eleven seconds apart. Steep enough to break, never steeper than water can stand
+    const cyclone = (k: number, th: number) => { const w = Math.sqrt(G * k), wp = 0.585, sg = w <= wp ? 0.07 : 0.09, S = ((0.0064 * G * G) / w ** 5) * Math.exp(-1.25 * (wp / w) ** 4) * Math.pow(3.3, Math.exp(-((w - wp) ** 2) / (2 * sg * sg * wp * wp))) * (1 - smooth(w, 0.95, 1.3)), e = 9; return (S * (0.5 * Math.sqrt(e / Math.PI) * Math.pow(Math.max(0, 0.5 + 0.5 * Math.cos(th - DIR - 0.12)), e)) * G) / (2 * w) / k; };
     const density = (k: number, th: number) => {
       const w = Math.sqrt(G * k); let P = 0;
       for (const o of sys) {
@@ -115,6 +129,7 @@ export class Waves {
       }
       return (P * G) / (2 * w) / k * Math.exp(-k * k * 0.00006);
     };
+    const extra = new Float32Array(n * n), both = new Float32Array(n * n * 2); this.boost = extra;
     const steps = 64, lost = new Float32Array(steps * 4), bins = [0, 1, 2].map(() => new Float64Array(steps));
     for (let c = 0; c < 3; c++) {
       const dk = (2 * Math.PI) / LENGTHS[c], re = new Float32Array(n * n), im = new Float32Array(n * n);
@@ -124,6 +139,7 @@ export class Waves {
         const P = density(k, Math.atan2(kz, kx)) * dk * dk, amp = 0.5 * Math.sqrt(P);
         re[y * n + x] = g1 * amp; im[y * n + x] = g2 * amp;
         this.stat[c].h += P; this.stat[c].s += P * k * k;
+        if (c === 0) { const B = Math.min(2e3, Math.sqrt((cyclone(k, Math.atan2(kz, kx)) * dk * dk) / P)), m = this.more; extra[y * n + x] = B; m.h1 += P * B; m.h2 += P * B * B; m.s1 += P * B * k * k; m.s2 += P * B * B * k * k; }
         bins[c][clamp(Math.floor(((Math.log2(Math.PI / k) + 7) / 16) * steps), 0, steps - 1)] += P * k * k;
       }
       for (let i = 0, sum = 0; i < steps; i++) { sum += bins[c][i]; lost[i * 4 + c] = sum; }
@@ -131,6 +147,7 @@ export class Waves {
         const i = y * n + x, j = ((n - y) % n) * n + ((n - x) % n), o = (y * n * 3 + c * n + x) * 4;
         data[o] = re[i]; data[o + 1] = im[i]; data[o + 2] = re[j]; data[o + 3] = -im[j];
       }
+      if (c === 0) { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x; both[i * 2] = extra[i]; both[i * 2 + 1] = extra[((n - y) % n) * n + ((n - x) % n)]; } this.big = new THREE.DataTexture(both, n, n, THREE.RGFormat, THREE.FloatType); this.big.needsUpdate = true; }
       if (c < 2) this.grids.push(this.grid(c, n, dk, re, im));
     }
     for (let i = 0; i < steps; i++) { const j = Math.min(steps - 1, i + Math.log2(3.7) * 4), a = Math.floor(j), b = Math.min(steps - 1, a + 1); lost[i * 4 + 3] = lerp(lost[a * 4 + 2], lost[b * 4 + 2], j - a); } // the shortest band again, drawn 3.7 times finer
@@ -142,14 +159,14 @@ export class Waves {
 
   /** Picks the waves a coarse grid can carry. */
   private grid(c: number, n: number, dk: number, re: Float32Array, im: Float32Array): Grid {
-    const [m, top] = COARSE[c], at: number[] = [], k: number[] = [], rows = new Set<number>(), half = Math.min(top, n / 2 - 1);
+    const [m, top] = COARSE[c], at: number[] = [], k: number[] = [], b: number[] = [], rows = new Set<number>(), half = Math.min(top, n / 2 - 1);
     for (let j = -half; j <= half; j++) for (let i = -half; i <= half; i++) {
       const q = Math.hypot(i, j); if (!q || q > top) continue;
-      const a = ((j + n) % n) * n + ((i + n) % n), b = ((n - j) % n) * n + ((n - i) % n); if (!re[a] && !im[a] && !re[b] && !im[b]) continue;
-      rows.add((j + m) % m); at.push(((j + m) % m) * m + ((i + m) % m)); k.push(i / q, j / q, Math.sqrt(G * q * dk), re[a], im[a], re[b], -im[b]);
+      const a = ((j + n) % n) * n + ((i + n) % n), z = ((n - j) % n) * n + ((n - i) % n); if (!re[a] && !im[a] && !re[z] && !im[z]) continue;
+      rows.add((j + m) % m); at.push(((j + m) % m) * m + ((i + m) % m)); k.push(i / q, j / q, Math.sqrt(G * q * dk), re[a], im[a], re[z], -im[z]); b.push(c ? 0 : this.boost[a], c ? 0 : this.boost[z]);
     }
     const f = () => new Float64Array(m * m);
-    return { n: m, L: LENGTHS[c], m: at.length, at: Int32Array.from(at), k: Float64Array.from(k), y: f(), x: f(), z: f(), o: f(), rows: [...rows] };
+    return { n: m, L: LENGTHS[c], m: at.length, at: Int32Array.from(at), k: Float64Array.from(k), y: f(), x: f(), z: f(), o: f(), b: Float64Array.from(b), rows: [...rows] };
   }
 
   private expose() {
@@ -162,7 +179,7 @@ export class Waves {
     const { r, n } = this;
     const dt = Math.min(0.1, Math.max(0, t - this.last));
     this.last = t;
-    this.mSpec.uniforms.t.value = t;
+    this.mSpec.uniforms.t.value = t; this.mSpec.uniforms.gale.value = this.lift; this.rings(t);
     blit(r, this.mSpec, this.spec);
     let src = this.spec, dst = this.ping;
     for (const h of [true, false]) for (let s = 2; s <= n;) {
@@ -175,7 +192,7 @@ export class Waves {
     this.flip ^= 1;
     const sea = this.sea.value, g = gains(sea), LA = chop(sea), z = breaks(sea);
     for (let c = 0; c < 3; c++) {
-      const u = this.mOut.uniforms, dev = LA * g[c] * Math.sqrt(this.stat[c].s), v = (0.35 * dt) / LENGTHS[c];
+      const u = this.mOut.uniforms, dev = LA * g[c] * Math.sqrt(c ? this.stat[c].s : this.swell.s), v = (0.35 * dt) / LENGTHS[c];
       u.sea.value = g[c]; u.LA.value = LA; u.cut.value = 1 - z * dev; u.wide.value = Math.max(1e-4, dev * 0.8); u.drift.value.set(WIND[0] * v, WIND[1] * v);
       u.s0.value = src.textures[0]; u.s1.value = src.textures[1]; u.c.value = c; u.dt.value = dt; u.prev.value = this.out[c][prev].textures[0];
       blit(r, this.mOut, this.out[c][this.flip]);
@@ -187,14 +204,20 @@ export class Waves {
 
   /** Something afloat fills the picture: solve the sea for it every frame, not every other one. */
   close = false;
-  private cpuAt = NaN; private cpuSea = NaN;
+  private rings(t: number) {
+    const now = this.ring.value, was = this.ringWas.value; now.forEach((v, i) => was[i].copy(v)); let n = 0;
+    for (let i = this.throws.length - 1; i >= 0 && n < RINGS; i--) { const q = this.throws[i], a = t - q.t, R = a * 17; if (a < 0 || R > q.r || q.h <= 0) continue; const k = 1 - R / q.r; now[n++].set(q.x, q.z, R, q.h * smooth(a, 0, 0.9) * k * (0.4 + 0.6 * k)); }
+    for (; n < RINGS; n++) now[n].w = 0;
+  }
+  private heave(x: number, z: number) { let y = 0; for (const s of this.ring.value) { if (s.w <= 0) break; const q = (Math.hypot(x - s.x, z - s.y) - s.z) / 15; y += s.w * (Math.exp(-q * q) - 0.34 * Math.exp(-(q + 1.7) * (q + 1.7))); } return y; }
+  private cpuAt = NaN; private cpuSea = NaN; private cpuGale = 0;
   private solve(t: number) {
-    const sea = this.sea.value, late = t - this.cpuAt; if (late >= 0 && late < (this.close ? 1e-6 : 0.026) && Math.abs(sea - this.cpuSea) < 0.02) return; this.cpuAt = t; this.cpuSea = sea;
-    const gain = gains(sea), LA = chop(sea);
+    const sea = this.sea.value, late = t - this.cpuAt; if (late >= 0 && late < (this.close ? 1e-6 : 0.026) && Math.abs(sea - this.cpuSea) < 0.02 && Math.abs(this.gale.value - this.cpuGale) < 0.02) return; this.cpuAt = t; this.cpuSea = sea; this.cpuGale = this.gale.value;
+    const gain = gains(sea), LA = chop(sea), E = this.lift;
     this.grids.forEach((q, c) => {
-      const { n, at, k, y, x, z, o } = q, s = gain[c], l = LA * s; y.fill(0); x.fill(0); z.fill(0); o.fill(0);
+      const { n, at, k, b, y, x, z, o } = q, s = gain[c], l = LA * s; y.fill(0); x.fill(0); z.fill(0); o.fill(0);
       for (let i = 0, j = 0; i < q.m; i++, j += 7) {
-        const p = k[j + 2] * t, C = Math.cos(p), S = Math.sin(p), hr = (k[j + 3] + k[j + 5]) * C - (k[j + 4] - k[j + 6]) * S, hi = (k[j + 3] - k[j + 5]) * S + (k[j + 4] + k[j + 6]) * C, a = at[i];
+        const p = k[j + 2] * t, C = Math.cos(p), S = Math.sin(p), u = 1 + E * b[i * 2], v = 1 + E * b[i * 2 + 1], r0 = k[j + 3] * u, i0 = k[j + 4] * u, r1 = k[j + 5] * v, i1 = k[j + 6] * v, hr = (r0 + r1) * C - (i0 - i1) * S, hi = (r0 - r1) * S + (i0 + i1) * C, a = at[i];
         // height is the real part and the pull along x the imaginary part of one transform: both are real fields
         y[a] = hr * s - hr * k[j] * l; x[a] = hi * s - hi * k[j] * l; z[a] = -hi * k[j + 1] * l; o[a] = hr * k[j + 1] * l;
       }
@@ -217,10 +240,13 @@ export class Waves {
     this.solve(Number.isNaN(t) ? this.last : t);
     let a = x, b = z, D = this.D;
     for (let i = 0; i < 6; i++) { D = this.carry(a, b); const ex = x - a - D[0], ez = z - b - D[2]; a += ex; b += ez; if (ex * ex + ez * ez < 1e-5) break; }
-    return this.carry(a, b)[1];
+    return this.carry(a, b)[1] + this.heave(a, b);
   }
 }
 
+const RINGS = 4;
+/** The height of those single waves over a resting point, for every shader that draws or follows the water. `heave` in here is the same sum. */
+export const RING = `float ringH(vec4 s[${RINGS}],vec2 x){ float y=0.; for(int i=0;i<${RINGS};i++){ if(s[i].w<=0.) break; float q=(length(x-s[i].xy)-s[i].z)/15.; y+=s[i].w*(exp(-q*q)-.34*exp(-(q+1.7)*(q+1.7))); } return y; }`;
 /** What is left of each band's height at the water's edge. The vertex shader reads the same numbers. */
 export const SHOAL = [0.14, 0.42];
 const WX = [0, 0, 0, 0], WZ = [0, 0, 0, 0];
