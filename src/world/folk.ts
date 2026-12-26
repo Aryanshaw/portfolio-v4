@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Mermaids } from "./mermaid";
 import { Pod, LIVE, type Water } from "./pod";
 import { FOG, NOISE, SKY, U } from "./shared";
 import type { Ship } from "./ship";
@@ -33,9 +34,9 @@ class Spume {
 export class Folk {
   g = new THREE.Group(); /** Something that wants a sound: "blow" (one of them breathes out), "splash", "click" (they talk), "song" (far off, once each time the others come), and how loud. */ voice?: (what: string, loud: number) => void; /** Rings on the water, for the sea to draw. */ ring?: (x: number, z: number, wide: number) => void;
   /** Whether they are about. */ on = false;
-  private spume: Spume; private pod: Pod; private W: Water; private chat = 0; private stamps = 0;
+  private spume: Spume; private pod: Pod; private maids: Mermaids; private W: Water; private chat = 0; private stamps = 0;
   constructor(private low: boolean) {
-    this.spume = new Spume(low ? 150 : 420); this.pod = new Pod(low); this.g.add(this.spume.mesh, this.pod.g); const S = this.spume, few = low ? 0.5 : 1;
+    this.spume = new Spume(low ? 150 : 420); this.pod = new Pod(low); this.maids = new Mermaids(low); this.g.add(this.spume.mesh, this.pod.g, this.maids.g); const S = this.spume, few = low ? 0.5 : 1;
     this.W = {
       splash: (t, x, y, z, vx, vz, k) => { const n = Math.round(22 * k * few + 3); for (let i = 0; i < n; i++) { const a = i * 2.399963 + x, h = (i * 0.618034 + z * 0.37 + 9999) % 1, r = 0.25 + 0.75 * ((i * 0.381966) % 1), up = (1.6 + 4.2 * h * (1.15 - 0.6 * r)) * Math.sqrt(k); S.emit(t + 0.03 * h, x + Math.cos(a) * 0.22 * k, y, z + Math.sin(a) * 0.22 * k, vx + Math.cos(a) * r * 2.3 * k, up, vz + Math.sin(a) * r * 2.3 * k, 0.018 + 0.035 * h * h, 1, 0.5 + up * 0.13, 0.35 * h); }
         const m = Math.round(5 * k * few + 2); for (let i = 0; i < m; i++) { const a = i * 2.399963 + z, h = (i * 0.618034 + 0.2) % 1; S.emit(t, x + Math.cos(a) * 0.3 * k, y + 0.05, z + Math.sin(a) * 0.3 * k, vx * 0.9 + Math.cos(a) * 1.3 * k, (1.5 + 2.1 * h) * Math.sqrt(k), vz * 0.9 + Math.sin(a) * 1.3 * k, (0.5 + 0.55 * h) * k, 2, 0.55 + 0.35 * h, 0.30); } S.emit(t, x, y + 0.2, z, vx * 0.5, 0.9, vz * 0.5, 1.0 * k, 0, 1.3, 0.05); },
@@ -43,15 +44,16 @@ export class Folk {
       drip: (t, x, y, z, vx, vy, vz) => S.emit(t, x, y, z, vx, vy, vz, 0.018 + 0.016 * ((x * 7.3 + 9999) % 1), 1, 0.7, 0.22), foam: () => undefined, ring: (x, z, w) => this.ring?.(x, z, w), say: (w, l) => this.voice?.(w, l),
     };
   }
-  async load() { await this.pod.load(); }
+  async load() { await this.pod.load(); await this.maids.load(); }
+  /** One of the women, while she is up and looking. */ get woman() { return this.maids.seen; }
   /** Everything of theirs, for showing once to the graphics chip before anyone sees it. */
-  get cast(): THREE.Object3D[] { return [this.spume.mesh, this.pod.g]; }
+  get cast(): THREE.Object3D[] { return [this.spume.mesh, this.pod.g, ...this.maids.cast]; }
 
   /** `quiet` when there is no storm and nothing else has come up; `home` is the harbour. */
   update(t: number, dt: number, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, sailing: boolean, moored: boolean, calm: boolean, quiet: boolean, home: { x: number; z: number }, foam: Water["foam"]) {
-    const p = ship.root.position, d = Math.hypot(p.x - home.x, p.z - home.z); this.on = sailing && quiet && d < (this.on ? 480 : 420); if (!sailing) this.pod.end();
+    const p = ship.root.position, d = Math.hypot(p.x - home.x, p.z - home.z); this.on = sailing && quiet && d < (this.on ? 480 : 420); if (!sailing) { this.pod.end(); this.maids.end(); }
     this.stamps++; let q = 0; this.W.foam = (x, z, r, k) => { if ((q++ + this.stamps) % 3 === 0) foam(x, z, r, k); }; // the sea remembers where it was stirred, so each of them need only say so every third frame
-    if (sailing) this.pod.update(t, dt, this.on, ship, waves, cam, calm, this.W); if (this.on && t > this.chat) { if (this.chat) this.voice?.("click", 0.4); this.chat = t + 6 + 9 * Math.abs(Math.sin(t * 1.7)); }
+    if (sailing) { this.pod.update(t, dt, this.on, ship, waves, cam, calm, this.W); this.maids.update(t, dt, this.on, ship, waves, cam, calm, this.W); } if (this.on && t > this.chat) { if (this.chat) this.voice?.("click", 0.4); this.chat = t + 6 + 9 * Math.abs(Math.sin(t * 1.7)); }
     this.spume.update(t);
   }
 }

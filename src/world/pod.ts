@@ -22,8 +22,9 @@ const BEND = `float beat(float s,vec4 q){ float e=.05+.95*pow(clamp((.75-s)/${(0
 /**
  * What is under the surface can't be seen through it: at night the sea is drawn solid. So whatever swims there is drawn a second time, laid on the water where a line
  * of sight to it goes in, and lit by what it disturbs. `sea` is the height of the water over it and how that slopes. Wants W, the point in the world; leaves vD, how deep.
+ * The nearer parts are laid a little higher, so that they cover the ones behind them.
  */
-export const UNDER = `float H=sea.x+dot(W.xz-O.xz,sea.yz), D=(H-W.y); vD=D; vec3 E=W; E.y=H-max(D,0.)*.74; vec3 r=E-cameraPosition; float cy=max(.15,cameraPosition.y-H); vec3 S=D>0.?cameraPosition+r*(cy/(cy+max(D,0.)*.74)):W; vW=S; S-=normalize(r)*.22; gl_Position=projectionMatrix*viewMatrix*vec4(S,1.);`;
+export const UNDER = `float H=sea.x+dot(W.xz-O.xz,sea.yz), D=(H-W.y); vD=D; vec3 E=W; E.y=H-max(D,0.)*.74; vec3 r=E-cameraPosition; float cy=max(.15,cameraPosition.y-H); vec3 S=D>0.?cameraPosition+r*(cy/(cy+max(D,0.)*.74)):W; vW=S; S-=normalize(r)*(.26-.04*min(D,4.)); gl_Position=projectionMatrix*viewMatrix*vec4(S,1.);`;
 
 type Beast = { p: V; v: V; h: number; pitch: number; roll: number; turn: number; size: number; seed: number; phase: number; amp: number; curl: number; air: boolean; leap: number; next: number; blow: number; cycle: number; wet: number; H: number; sx: number; sz: number; nose: boolean; tail: boolean; owed: number; here: boolean; big: number; lane: number };
 export type Water = { splash: (t: number, x: number, y: number, z: number, vx: number, vz: number, k: number) => void; puff: (t: number, x: number, y: number, z: number, vx: number, vz: number, k: number) => void; drip: (t: number, x: number, y: number, z: number, vx: number, vy: number, vz: number) => void; foam: (x: number, z: number, r: number, k: number) => void; ring?: (x: number, z: number, wide: number) => void; say?: (what: string, loud: number) => void };
@@ -31,6 +32,8 @@ export type Water = { splash: (t: number, x: number, y: number, z: number, vx: n
 /** Where each of them likes to be. In a wide picture the ship keeps to one side, and most of the pod takes the open water on the other: metres from the lens, and how far across, 0 to 1. Those with an `f` ride her bow, in her own metres. */
 const WIDE: { d?: number; x?: number; f?: number; r?: number }[] = [{ d: 27, x: 0.34 }, { d: 36, x: 0.6 }, { f: 25, r: 8 }, { d: 45, x: 0.36 }, { d: 31, x: 0.74 }, { f: 21, r: -8.5 }, { d: 57, x: 0.55 }];
 const TALL: typeof WIDE = [{ d: 74, x: 0.62 }, { d: 82, x: -0.66 }, { f: 26, r: 7.5 }, { d: 92, x: 0.55 }, { f: 24, r: -7.5 }];
+/** A round of a bay, for when she lies at anchor: its middle, how wide each way, how far turned, how many go round, how fast. */
+export type Bay = { x: number; z: number; rx: number; rz: number; turn: number; n: number; v: number };
 const O = new THREE.Object3D(), A = new V3(), F = new V3();
 
 /** Dolphins. Each keeps its own place beside a ship, breathes when it needs to, and leaves the water when it feels like it. All of them are one draw, and the light of them under water another. */
@@ -48,18 +51,19 @@ export class Pod {
         .replace("#include <opaque_fragment>", `{ vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); float f=fbm(vec2((vAirPos.x+vAirPos.z)*2.6,vAirPos.y*1.3+uTime*2.2)), run=smoothstep(.46,.70,f)*vWet; outgoingLight+=run*(sky(vec3(0.,1.,0.),7.)*.5+uSunCol*.05*max(0.,dot(nw,uSunDir))+${LIVE}*.05*smoothstep(.3,-.6,nw.y)); }\n#include <opaque_fragment>`); // water still sheeting off it, with a little of the sea's own light in it
     }, "pod");
     const mesh = (this.body = new THREE.InstancedMesh(g, m, n)); mesh.castShadow = false; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const lit = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...U, k: this.k },
+    const lit = new THREE.ShaderMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U },
       vertexShader: `attribute vec4 pose,sea; varying float vD,vE; varying vec3 vN,vW,vL; ${BEND} void main(){ vec3 p=position,n=normal; bend(p,n,pose); mat4 M=modelMatrix*instanceMatrix; vec3 W=(M*vec4(p,1.)).xyz, O=M[3].xyz; vN=normalize(mat3(M)*n); vL=position; vE=pose.w; ${UNDER} }`,
-      fragmentShader: `varying float vD,vE; varying vec3 vN,vW,vL; uniform float uTime,k; ${NOISE}${SKY}${FOG} void main(){ if(vD<.0) discard; vec3 V=normalize(cameraPosition-vW), n=normalize(vN); float e=1.-abs(dot(n,V)), sp=fbm(vL.xz*vec2(5.,2.2)+vec2(0.,uTime*2.6)), s=smoothstep(.35,.75,sp);
-        float a=(.16+1.1*e*e)*(.35+1.1*s)*exp(-vD*1.25)*smoothstep(0.,.10,vD)*k; a*=.55+.45*smoothstep(1.,-1.2,vL.z)+.5*smoothstep(.85,1.1,vL.z); vec3 c=${LIVE}*a+sky(vec3(0.,1.,0.),7.)*.10*exp(-vD*1.6)*max(n.y,0.)*k; gl_FragColor=vec4(c*(1.-airDepth(cameraPosition,vW)),1.); }` });
+      fragmentShader: `varying float vD,vE; varying vec3 vN,vW,vL; uniform float uTime; uniform vec3 uSunCol; ${NOISE}${SKY}${FOG} void main(){ if(vD<.0) discard; vec3 V=normalize(cameraPosition-vW), n=normalize(vN), up=sky(vec3(0.,1.,0.),7.); float e=1.-abs(dot(n,V)), s=smoothstep(.38,.74,fbm(vL.xz*vec2(5.,2.2)+vec2(0.,uTime*2.6)));
+        vec3 c=vec3(.10,.125,.15)*(up*.8+uSunCol*.05)*(.35+.65*max(n.y,0.))*(1.+1.6*smoothstep(-.02,-.14,vL.y)); c+=${LIVE}*(.035+.42*e*e+.22*smoothstep(.75,1.12,vL.z)+.12*smoothstep(-.8,-1.4,vL.z))*(.35+1.1*s); // a skin of light, brightest where the water is pushed aside
+        c*=exp(-vD*vec3(1.6,.80,.70)); float a=.88*exp(-vD*.75)*smoothstep(0.,.05,vD), air=airDepth(cameraPosition,vW); gl_FragColor=vec4(mix(c*smoothstep(0.,.05,vD),airColor(-V)*a,air),a); }` });
     const under = (this.glow = new THREE.InstancedMesh(g, lit, n)); under.instanceMatrix = mesh.instanceMatrix; under.frustumCulled = false; under.renderOrder = 5.4; this.g.add(mesh, under);
     this.all = Array.from({ length: n }, (_, i) => ({ p: new V3(0, -9, 0), v: new V3(), h: 0, pitch: 0, roll: 0, turn: 0, size: [1.12, 1.24, 1.05, 1.3, 1.0, 1.16, 1.2][i], seed: R() * 40, phase: R() * 6, amp: 0.1, curl: 0, air: false, leap: 0, next: 0, blow: 0, cycle: R(), wet: 0, H: 0, sx: 0, sz: 0, nose: false, tail: false, owed: 0, here: false, big: 1, lane: i }));
   }
-  private k = { value: 1 };
   /** How many of them can be seen above the water just now. */ get up() { let n = 0; for (const b of this.all) if (b.here && b.p.y > b.H - 0.15) n++; return n; }
 
   /** Where this one would like to be, in the world. */
-  private home(b: Beast, t: number, ship: Ship, cam: THREE.PerspectiveCamera, out: V) {
+  private home(b: Beast, t: number, ship: Ship, cam: THREE.PerspectiveCamera, out: V, bay?: Bay) {
+    if (bay) { const a = (t * bay.v * 2) / (bay.rx + bay.rz) - b.lane * 0.30 - 0.05 * Math.sin(t * 0.3 + b.seed), k = 1 + 0.10 * Math.sin(b.seed * 5 + t * 0.12), x = Math.cos(a) * bay.rx * k, z = Math.sin(a) * bay.rz * k, c = Math.cos(bay.turn), e = Math.sin(bay.turn); out.set(bay.x + x * c + z * e, 0, bay.z - x * e + z * c); return; }
     const tall = cam.aspect < 1, w = (tall ? TALL : WIDE)[b.lane % (tall ? TALL : WIDE).length], p = ship.root.position, slow = 1 - smooth(ship.speed, 3, 9), s = b.seed; cam.getWorldDirection(F).setY(0).normalize();
     if (w.f !== undefined) { const f = w.f + 3.2 * Math.sin(t * 0.21 + s), r = w.r! + Math.sign(w.r!) * 1.6 * Math.sin(t * 0.33 + s * 2); out.set(p.x + ship.fx * f - ship.fz * r, 0, p.z + ship.fz * f + ship.fx * r); }
     else { const c = cam.position, hx = Math.tan((cam.fov * Math.PI) / 360) * cam.aspect, sx = (p.x - c.x) * -F.z + (p.z - c.z) * F.x, side = tall ? 1 : sx > 2 ? -1 : 1, d = w.d! + 5 * Math.sin(t * 0.17 + s), x = side * w.x! * hx * d + (2.2 + 4 * slow) * Math.sin(t * (0.23 + 0.12 * slow) + s * 3); out.set(c.x + F.x * d - F.z * x, 0, c.z + F.z * d + F.x * x); }
@@ -70,15 +74,15 @@ export class Pod {
   private clear(q: V, ship: Ship, room: number) { const p = ship.root.position, dx = q.x - p.x, dz = q.z - p.z, f = dx * ship.fx + dz * ship.fz, r = dx * -ship.fz + dz * ship.fx, w = room * smooth(Math.abs(f), 27, 19); if (Math.abs(r) < w) { const k = (Math.sign(r) || 1) * w - r; q.x += -ship.fz * k; q.z += ship.fx * k; } }
 
   /** `want` is whether there is any reason for them to be here. */
-  update(t: number, dt: number, want: boolean, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, calm: boolean, W: Water) {
-    if (!this.body || !this.glow) return; let any = false; const fast = ship.speed > 25; this.lively = damp(this.lively, want && !fast ? 1 : 0, 0.4, dt); this.k.value = 1;
+  update(t: number, dt: number, want: boolean, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, calm: boolean, W: Water, bay?: Bay) {
+    if (!this.body || !this.glow) return; let any = false; const fast = !bay && ship.speed > 25, N = bay ? Math.min(this.n, bay.n) : this.n; this.lively = damp(this.lively, want && !fast ? 1 : 0, 0.4, dt);
     for (let i = 0; i < this.n; i++) {
-      const b = this.all[i], s = b.seed;
+      const b = this.all[i], s = b.seed; if (i >= N) { b.here = false; this.hide(i); continue; } let bx = ship.fx * ship.speed, bz = ship.fz * ship.speed; if (bay) { this.home(b, t + 0.25, ship, cam, A, bay); bx = A.x; bz = A.z; this.home(b, t, ship, cam, A, bay); bx = (bx - A.x) * 4; bz = (bz - A.z) * 4; }
       if (!b.here) { if (!want || fast || this.lively < 0.12 + i * 0.09) { this.hide(i); continue; } // up out of the deep, a little behind where it means to be
-        this.home(b, t, ship, cam, A); b.p.copy(A); b.p.x -= ship.fx * 6; b.p.z -= ship.fz * 6; if (waves.ground(b.p.x, b.p.z) > -4.5) { this.hide(i); continue; } b.p.y = -4.5; b.v.set(ship.fx * ship.speed, 1.2, ship.fz * ship.speed); b.h = Math.atan2(b.v.x, b.v.z); b.here = true; b.air = false; b.next = t + 2 + i * 1.7; b.leap = 0; b.pitch = 0.2; b.nose = b.tail = false; b.cycle = 0.55; }
+        this.home(b, t, ship, cam, A, bay); b.p.copy(A); if (!bay) { b.p.x -= ship.fx * 6; b.p.z -= ship.fz * 6; } if (waves.ground(b.p.x, b.p.z) > -4.5) { this.hide(i); continue; } b.p.y = -4.5; b.v.set(bx, 1.2, bz); b.h = Math.atan2(b.v.x, b.v.z); b.here = true; b.air = false; b.next = t + 2 + i * 1.7; b.leap = 0; b.pitch = 0.2; b.nose = b.tail = false; b.cycle = 0.55; }
       any = true; const gone = !want || fast;
-      this.home(b, t, ship, cam, A); const shoal = waves.ground(b.p.x + b.v.x * 1.2, b.p.z + b.v.z * 1.2) > -3.4; if (shoal) { const p = ship.root.position, r = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; A.set(p.x - ship.fz * r * 9, 0, p.z + ship.fx * r * 9); }
-      const dx = A.x - b.p.x, dz = A.z - b.p.z, l = Math.hypot(dx, dz) || 1, rel = Math.min(5.5, l * 0.42), vx = ship.fx * ship.speed + (dx / l) * rel, vz = ship.fz * ship.speed + (dz / l) * rel, sp = Math.hypot(vx, vz), cap = Math.min(1, 25 / Math.max(sp, 1e-3));
+      this.home(b, t, ship, cam, A, bay); const shoal = !bay && waves.ground(b.p.x + b.v.x * 1.2, b.p.z + b.v.z * 1.2) > -3.4; if (shoal) { const p = ship.root.position, r = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; A.set(p.x - ship.fz * r * 9, 0, p.z + ship.fx * r * 9); }
+      const dx = A.x - b.p.x, dz = A.z - b.p.z, l = Math.hypot(dx, dz) || 1, rel = Math.min(5.5, l * 0.42), vx = bx + (dx / l) * rel, vz = bz + (dz / l) * rel, sp = Math.hypot(vx, vz), cap = Math.min(1, 25 / Math.max(sp, 1e-3));
       if (!b.air) { b.v.x = damp(b.v.x, vx * cap * (gone ? 0.7 : 1), 1.3, dt); b.v.z = damp(b.v.z, vz * cap * (gone ? 0.7 : 1), 1.3, dt); }
       b.p.x += b.v.x * dt; b.p.z += b.v.z * dt; this.clear(b.p, ship, 6.4); const vh = Math.hypot(b.v.x, b.v.z), h = Math.atan2(b.v.x, b.v.z), fx = Math.sin(b.h), fz = Math.cos(b.h);
       if (vh > 0.8) { const o = Math.atan2(Math.sin(h - b.h), Math.cos(h - b.h)), q = b.h; b.h += o * (1 - Math.exp(-3 * dt)); b.turn = damp(b.turn, clamp((b.h - q) / Math.max(dt, 1e-3), -1.2, 1.2), 4, dt); }
@@ -104,7 +108,7 @@ export class Pod {
       const cp = Math.cos(b.pitch), sn = Math.sin(b.pitch), ny = b.p.y + sn * n - 0.18 * b.curl * n, ty = b.p.y - sn * e - 0.25 * b.curl * e, X = b.p.x + fx * cp * n, Z = b.p.z + fz * cp * n, x = b.p.x - fx * cp * e, z = b.p.z - fz * cp * e, nose = ny > Hf, Ht = H0 - sl * e, tail = ty > Ht;
       if (b.air || b.leap > 0) { if (nose !== b.nose) { if (nose) W.splash(t, X, Hf, Z, b.v.x * 0.5, b.v.z * 0.5, 0.42 * b.size); else { W.splash(t, X, Hf, Z, b.v.x * 0.42, b.v.z * 0.42, 1.05 * b.size * b.big); W.ring?.(X, Z, 1.6 * b.size); W.say?.("splash", 0.7); } } if (tail !== b.tail) { W.splash(t, x, Ht, z, b.v.x * 0.45, b.v.z * 0.45, (tail ? 0.55 : 0.7) * b.size); }
         if (flying) { b.owed += dt * 46 * b.wet; while (b.owed > 1) { b.owed -= 1; const q = Math.abs(Math.sin(t * 91.7 + b.owed * 37 + i) * 4375.85) % 1, l = n - (n + e) * q; W.drip(t, b.p.x + fx * cp * l, b.p.y + sn * l - 0.24 * b.size * (1 - q * 0.6), b.p.z + fz * cp * l, b.v.x * 0.86, b.v.y * 0.5, b.v.z * 0.86); } } }
-      b.nose = nose; b.tail = tail; const under = b.H - b.p.y; if (!gone && under < 1.5 && under > -0.35) W.foam(b.p.x - fx * 0.7, b.p.z - fz * 0.7, 0.85 * b.size, clamp(0.40 - 0.16 * under + 0.35 * up, 0.12, 0.8)); if (b.air && !flying) W.foam(X, Z, 1.5 * b.size, 0.95);
+      b.nose = nose; b.tail = tail; const under = b.H - b.p.y; if (!gone && under < 1.5 && under > -0.35) W.foam(b.p.x - fx * 0.7, b.p.z - fz * 0.7, 0.62 * b.size, clamp(0.40 - 0.16 * under + 0.35 * up, 0.12, 0.8)); if (b.air && !flying) W.foam(X, Z, 1.5 * b.size, 0.95);
       O.position.copy(b.p); O.rotation.set(-b.pitch, b.h, b.roll, "YXZ"); O.scale.setScalar(b.size); O.updateMatrix(); this.body.setMatrixAt(i, O.matrix); this.pose.setXYZW(i, b.curl, clamp(b.turn * 0.22, -0.25, 0.25), b.phase, b.amp / b.size); this.sea.setXYZW(i, b.H, b.sx, b.sz, b.wet);
     }
     this.g.visible = any; if (any) this.body.instanceMatrix.needsUpdate = this.pose.needsUpdate = this.sea.needsUpdate = true;
