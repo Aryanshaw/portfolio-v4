@@ -7,10 +7,10 @@ import { U, clamp, damp, smooth, weather } from "./shared";
 import type { Ship } from "./ship";
 import type { Waves } from "./waves";
 
-type V = THREE.Vector3; const V3 = THREE.Vector3;
+const V3 = THREE.Vector3;
 const NAMES = ["root", "chest", "neck", "skull", "maw", "armL", "foreL", "armR", "foreR"] as const; type Bone = (typeof NAMES)[number];
 const UP: Partial<Record<Bone, Bone>> = { chest: "root", neck: "chest", skull: "neck", maw: "skull", armL: "chest", foreL: "armL", armR: "chest", foreR: "armR" };
-const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), A = new V3(), E = new THREE.Euler();
+const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), A = new V3(), B = new V3(), E = new THREE.Euler();
 /** How deep it stands before it stands up. */
 const DEEP = 128;
 
@@ -27,7 +27,7 @@ export class Giant {
       m.material = weather(s, (sh) => {
         sh.uniforms.uPulse = this.pulse; sh.uniforms.uLit = this.lit; sh.uniforms.uWet = this.wet; sh.uniforms.uInv = this.inv;
         sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vK; uniform mat4 uInv; uniform float uTime;`).replace("#include <skinning_vertex>", `#include <skinning_vertex>${skin ? "" : "\n{ float a=color.a; transformed+=a*a*vec3(sin(uTime*.9+transformed.y*.09+transformed.x*.2),0.,cos(uTime*.7+transformed.y*.07+transformed.x*.13))*1.6; }"}`).replace("#include <project_vertex>", "#include <project_vertex>\nvK=(uInv*modelMatrix*vec4(transformed,1.)).xyz;");
-        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vK; uniform float uPulse,uLit,uWet;").replace("#include <roughnessmap_fragment>", skin ? "#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*1.05+.10,.34,1.);" : "#include <roughnessmap_fragment>").replace("#include <color_fragment>", skin ? "" : "diffuseColor.rgb*=vColor.rgb;")
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vK; uniform float uPulse,uLit,uWet;").replace("#include <roughnessmap_fragment>", skin ? "#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*1.05+.12,.46,1.);" : "#include <roughnessmap_fragment>").replace("#include <color_fragment>", skin ? "" : "diffuseColor.rgb*=vColor.rgb;")
           .replace("#include <opaque_fragment>", `{ vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz), amb=sky(vec3(0.,1.,0.),7.); float hang=vAirPos.y; // the sea it stood up in is still running off it: sheets at first, then threads
             float x=atan(vK.x,vK.z)*26.; vec2 q=vec2(x*.17+vK.y*.01,vK.y*.022+uTime*.34); float w=fbm(q)*.5+fbm(q*vec2(4.1,1.7)+7.)*.32+fbm(q*vec2(11.,2.6))*.18; w=smoothstep(.60-.06*uWet,.78-.06*uWet,w)*smoothstep(1.02,.35,nw.y)*(.15+.85*uWet); float th=smoothstep(.50,.68,fbm(vec2(x*.9,vK.y*.03+uTime*.8))*.6+fbm(vec2(x*2.7,vK.y*.06+uTime*1.3))*.4); w=w*(.25+.75*th); w=max(w,uWet*.8*smoothstep(.45,.75,fbm(vec2(x*.30,hang*.07-uTime*.6)))*smoothstep(20.,0.,hang)); outgoingLight=mix(outgoingLight,amb*.60,w*.62);
             ${skin ? "float cr=texture2D(metalnessMap,vMetalnessMapUv).b, d=(length(vK*vec3(.6,1.,.8)+vec3(0.,10.,34.))-uPulse)/17.; outgoingLight+=vec3(.035,.26,.50)*(cr*cr*3.6+cr*.25)*exp(-d*d)*uLit;" : ""} } // a slow light that travels up through it, seen only where it is thin
@@ -40,7 +40,7 @@ export class Giant {
 
   get on() { return this.T >= 0; }
   /** Stands up ahead of her and off to one side. */
-  begin(ship: Ship, side: number) { const p = ship.root.position, f = clamp(235 + ship.speed * 11, 290, 450), r = side * 172; this.T = 0; this.side = this.flank = side; this.g.position.set(p.x + ship.fx * f - ship.fz * r, -DEEP, p.z + ship.fz * f + ship.fx * r); this.head = Math.atan2(p.x - this.g.position.x, p.z - this.g.position.z) - side * 1.2; this.yaw = this.nod = this.up = 0; this.lift[0] = this.lift[1] = 0; this.stepAt = 13.2; this.down = true; this.sinking = false; this.wet.value = 1; this.pulse.value = -60; this.g.visible = true; }
+  begin(ship: Ship, side: number) { const p = ship.root.position, f = clamp(210 + ship.speed * 11, 270, 430), r = side * 156; this.T = 0; this.side = this.flank = side; this.g.position.set(p.x + ship.fx * f - ship.fz * r, -DEEP, p.z + ship.fz * f + ship.fx * r); this.head = Math.atan2(p.x - this.g.position.x, p.z - this.g.position.z) - side * 1.2; this.yaw = this.nod = this.up = 0; this.lift[0] = this.lift[1] = 0; this.stepAt = 13.2; this.down = true; this.sinking = false; this.wet.value = 1; this.pulse.value = -60; this.g.visible = true; }
   end() { this.T = -1; this.g.visible = false; this.roar = this.up = 0; }
   sink() { this.sinking = true; }
 
@@ -62,7 +62,7 @@ export class Giant {
     this.bend("root", 0.02 * sway * sw, 0, 0.018 * Math.sin(T * 0.31) * sw + (ll - lr) * 0.05); this.bend("chest", hunch + 0.022 * breathe - 0.10 * R + 0.06 * (ll + lr), this.yaw * 0.16, (lr - ll) * 0.06);
     this.bend("neck", hunch * 0.6 - 0.05 * this.nod - 0.16 * R + 0.02 * Math.sin(T * 0.53), this.yaw * 0.34, 0); this.bend("skull", 0.10 * this.nod - 0.20 * R + 0.03 * Math.sin(T * 0.6 + 1), this.yaw * 0.42, this.yaw * -0.10 + 0.03 * Math.sin(T * 0.37)); this.bend("maw", 0.05 + 0.03 * breathe + 0.42 * R + q, 0, 0);
     for (const [s, a, f, l] of [[1, "armL", "foreL", ll], [-1, "armR", "foreR", lr]] as const) { this.bend(a, -0.80 * l + 0.03 * Math.sin(T * 0.42 + s), s * 0.10 * l, s * (0.22 * l + 0.02 * sway)); this.bend(f, -0.55 * l, 0, 0); }
-    g.updateMatrixWorld(); this.inv.value.copy(g.matrixWorld).invert(); this.face.set(0, 18, 60).applyMatrix4(this.b.skull.matrixWorld);
+    g.updateMatrixWorld(); this.inv.value.copy(g.matrixWorld).invert(); 
     { const h = this.b.skull; this.face.setFromMatrixPosition(h.matrixWorld); this.face.x += Math.sin(this.head + this.yaw) * 22; this.face.z += Math.cos(this.head + this.yaw) * 22; this.face.y -= 8; }
     this.wet.value = Math.max(0.12, 1 - smooth(T, 6, 22) * 0.88); this.pulse.value += dt * (R > 0.1 ? 46 : 19); if (this.pulse.value > 190) this.pulse.value = -50; this.lit.value = damp(this.lit.value, (0.34 + 0.8 * R) * smooth(T, 1.5, 6) * this.up, 1.2, dt);
     this.pour(t, dt, waves, R, dx / D, dz / D);
@@ -77,7 +77,8 @@ export class Giant {
     while (this.owed > 1) {
       this.owed -= 1; const s = t * 97.31 + n++ * 7.7, h = Math.abs(Math.sin(s * 12.9898) * 43758.5453) % 1, j = Math.abs(Math.sin(s * 78.233) * 12543.123) % 1, e = h * 6.283, c = Math.cos(e), u = Math.sin(e);
       if (R > 0.15 && j < 0.6) { const l = 12 + 105 * h, w = (j / 0.6 - 0.5) * (14 + l * 0.75), X = g.x + tx * (45 + l) - tz * w, Z = g.z + tz * (45 + l) + tx * w; this.air.emit(t, X, waves.height(X, Z, t) + 0.5, Z, tx * (26 + 20 * h) * R, 3 + 5 * j, tz * (26 + 20 * h) * R, 6 + 8 * h, h > 0.45 ? VAPOUR : DROPS, 1.6); } // the breath of it lies flat along the water
-      else if (j > 0.82 && this.up > 0.3) { A.copy(this.face).addScaledVector(this.b.skull.getWorldPosition(A.clone()).sub(this.face), h * 1.5); this.air.emit(t, A.x + (j - 0.9) * 90, A.y - 9, A.z + c * 8, 0, -3, 0, 3 + 4 * h, DROPS, 2.4); }
+      else if (j > 0.5 && this.lift[0] + this.lift[1] > 0.12) { const o = this.lift[0] > this.lift[1] ? this.b.foreR : this.b.foreL; A.set(0, -14, 14).multiplyScalar(h * 1.6 - 0.1).applyQuaternion(this.g.quaternion); const e2 = o.matrixWorld.elements; this.air.emit(t, e2[12] + A.x + (j - 0.75) * 40, e2[13] + A.y, e2[14] + A.z + c * 6, 0, -2, 0, 4 + 7 * h, h > 0.5 ? DROPS : VAPOUR, 2.6); } // the sea it brought up with it
+      else if (j > 0.82 && this.up > 0.3) { B.setFromMatrixPosition(this.b.skull.matrixWorld).sub(this.face); A.copy(this.face).addScaledVector(B, h * 1.5); this.air.emit(t, A.x + (j - 0.9) * 90, A.y - 9, A.z + c * 8, 0, -3, 0, 3 + 4 * h, DROPS, 2.4); }
       else { const r = 47 + 12 * j; this.air.emit(t, g.x + c * r, y - 0.5, g.z + u * r, c * (3 + 6 * rush), (5 + 13 * h) * (0.45 + 0.75 * rush), u * (3 + 6 * rush), 9 + 13 * j, h > 0.72 ? DROPS : VAPOUR, 2.2 + 1.2 * j); }
     }
   }

@@ -55,24 +55,25 @@ def skull(P):
     d = egg(h, (0, .25, .10), (.74, .80, .50)); add = lambda x, k: smin(d, x, k)
     d = add(egg(h, (.55, .28, -.16), (.28, .56, .42)), .18)                                  # what shuts a jaw like that
     box = lambda c, r, k: (lambda q: np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(1), 0) - k)(np.abs(h - np.asarray(c, F32)) - np.asarray(r, F32) + k)
-    w = np.interp(f, (.2, .9, 1.5, 2.0, 2.4), (.66, .56, .43, .385, .33)).astype(F32); top = np.interp(f, (.2, .8, 1.3, 1.75, 2.1, 2.42), (.52, .44, .26, .20, .20, .02)).astype(F32); bot = lip(f) - .12
-    q = np.stack([h[:, 0] - w, u - top + .30 * h[:, 0] ** 2 / w, bot - u, f - 2.36 + .5 * h[:, 0] ** 2, .1 - f], 1); r = .11; q = q + r; d = add(np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(1), 0) - r, .22)   # a long square muzzle, higher than it needs to be
-    for a, b, wd in ((.45, .17, .15), (.74, .17, .13), (1.02, .16, .12), (1.28, .14, .11), (1.52, .12, .10), (1.76, .11, .09), (1.98, .10, .08)): d = add(egg(h, (0, a, float(np.interp(a, (.2, .8, 1.3, 1.75, 2.1), (.56, .47, .28, .21, .20)))), (wd, .15, b * .75)), .06)  # knuckles of bone down the bridge
-    d = add(cone(h, (.24, 1.62, .15), (.44, 1.10, .30), .06, .13), .08); d = add(cone(h, (.44, 1.10, .30), (.66, .62, .37), .13, .19), .10); d = add(cone(h, (.66, .62, .37), (.80, -.02, .30), .18, .12), .14)  # a brow like a ledge
+    w = np.interp(f, (.2, .9, 1.5, 2.0, 2.4), (.66, .56, .43, .385, .33)).astype(F32); top = np.interp(f, (.2, .8, 1.3, 1.75, 2.1, 2.42), (.66, .66, .58, .50, .40, .10)).astype(F32); bot = lip(f) - .12
+    q = np.stack([h[:, 0] - w, u - top + .62 * h[:, 0] ** 2 / w, bot - u, f - 2.34 + .5 * h[:, 0] ** 2 + .10 * np.maximum(u, 0), .1 - f], 1); r = .22; q = q + r; d = add(np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(1), 0) - r, .22)   # a long square muzzle, higher than it needs to be
+    for x_, a, u_, r_ in ((0, 2.22, .30, .13), (.16, 2.05, .40, .11), (-.0, 1.80, .50, .12), (.25, 1.62, .42, .10), (.30, 1.25, .46, .12), (0, 1.38, .585, .10), (.12, .95, .65, .11), (.40, .86, .44, .12)): d = add(egg(h, (x_, a, u_ - .03), (r_ * 1.15, r_ * 1.35, r_ * .80)), .11)  # callosities, like islands
+    d = add(cone(h, (.36, 1.62, .10), (.50, 1.10, .22), .06, .13), .08); d = add(cone(h, (.50, 1.10, .22), (.68, .62, .30), .13, .19), .10); d = add(cone(h, (.68, .62, .30), (.80, -.02, .28), .18, .12), .14)  # a brow like a ledge
     d = add(cone(h, (.42, 1.30, -.06), (.72, .42, -.06), .07, .15), .09); d = add(cone(h, (.42, 1.42, -.10), (.33, 2.15, -.08), .07, .07), .06)
     d = smax(d, -egg(h, (.55, 1.32, .10), (.13, .30, .07)), .12); d = smax(d, -egg(h, (.80, .80, .12), (.19, .22, .11)), .08)
     e = h - np.asarray(EYE, F32); r = np.linalg.norm(e, axis=1); d = smin(d, np.maximum(r - .115, .02 - e @ np.array([-.2, .1, .97], F32)), .04)  # a heavy lid
-    d = smax(d, -cone(h, (.19, 2.02, .24), (.27, 1.80, .20), .035, .055), .06)
+    d = smax(d, -cone(h, (.0, 1.02, .70), (.06, .80, .74), .05, .06), .05)
     d = smax(d, -np.maximum(np.maximum(u - lip(f), .34 - f), lip(f) - .5 - u), .05); d = smax(d, -egg(h, (0, 1.30, -.20), (.31, 1.0, .19)), .06)
     # the jaw is the heavier half, and reaches past the nose
     q = cone(j, (.52, .20, -.46), (.42, 1.35, -.50), .21, .21); q = smin(q, cone(j, (.42, 1.35, -.49), (.24, 2.32, -.38), .21, .18), .12); q = smin(q, egg(j, (0, 2.34, -.42), (.34, .22, .22)), .12); q = smin(q, egg(j, (0, 1.20, -.62), (.42, 1.1, .18)), .16); q = smin(q, cone(j, (0, 2.36, -.52), (0, 1.8, -.72), .08, .06), .10)
+    q = smin(q, egg(j, (0, .92, -.98), (.56, 1.22, .50)), .30); q = smin(q, egg(j, (0, .30, -1.25), (.62, .80, .62)), .35)  # a throat that can hold a ship
     for a, x in ((.5, .60), (.85, .56), (1.2, .52), (1.6, .46), (1.95, .38)): q = smin(q, egg(j, (x, a, -.52), (.10, .15, .10)), .08)
     q = smax(q, -np.maximum(lip(j[:, 1]) - .015 - j[:, 2], .34 - j[:, 1]), .05); q = smax(q, -egg(j, (0, 1.35, -.22), (.32, 1.05, .24)), .06)
     d = smin(d, q, mix(.18, .02, ss(.30, .65, f))); return smax(d, -cone(h, (0, 1.0, -.27), (0, .1, -.20), .20, .22), .06) * HS
 def mouth(h): j = jawish(h); return np.minimum.reduce([egg(h, (0, 1.32, -.22), (.33, .95, .16)), egg(j, (0, 1.30, -.22), (.30, 1.0, .20)), cone(h, (0, 1.0, -.27), (0, .2, -.20), .17, .17)])
 # ------------------------------------------------------------------ joints, left side
 SH, EL, WR = np.array([3.1, -.35, 6.3]), np.array([5.75, .30, 3.1]), np.array([5.55, -2.35, -.75])
-FN = [((4.75, -3.25, -2.0), (4.35, -3.75, -3.3), (4.25, -3.6, -4.5)), ((5.35, -3.45, -2.2), (5.30, -4.0, -3.75), (5.30, -3.8, -5.0)), ((5.95, -3.35, -2.1), (6.25, -3.8, -3.6), (6.35, -3.6, -4.8)), ((6.45, -2.90, -1.8), (7.00, -3.2, -2.95), (7.25, -3.0, -3.8))]
+FN = [((4.70, -3.25, -1.9), (4.10, -4.35, -2.9), (3.85, -4.55, -4.3)), ((5.30, -3.50, -2.1), (5.15, -4.75, -3.3), (5.10, -4.85, -4.95)), ((5.95, -3.40, -2.0), (6.30, -4.60, -3.15), (6.50, -4.65, -4.75)), ((6.45, -2.95, -1.7), (7.20, -3.85, -2.5), (7.65, -3.80, -3.8))]
 AX = lambda a, b: np.stack([unit(b - a), unit(np.cross([0, 1., 0], b - a)), unit(np.cross(b - a, np.cross([0, 1., 0], b - a)))], 1)
 RA, RF = AX(SH, EL), AX(EL, WR)
 BULK = [('e', (0, 1.2, -2.0), (4.3, 3.7, 4.2), None, 1.2), ('e', (0, .75, 1.8), (3.95, 3.2, 3.6), None, 1.2), ('e', (0, .5, 4.9), (3.55, 3.0, 3.1), None, 1.2), ('e', (.15, 1.7, 6.9), (3.2, 2.8, 2.55), None, 1.1), ('e', (1.0, 2.3, 8.35), (1.9, 1.75, 1.35), None, 1.0),
@@ -87,10 +88,10 @@ for f_ in FN: BULK += [('c', L(WR, f_[0], .5), f_[0], .46, .38, .2), ('c', f_[0]
 def stacks():
     """Where the reef stands proud: broken columns in thickets, leaning back, and shelves under them. Never a row, never two alike."""
     c, t = [], []; R = np.random.default_rng(7)
-    for (x, y, z), n, wide, tall in (((-2.7, .9, 0), 10, 1.35, 3.1), ((.2, 2.3, 0), 8, 1.3, 1.9), ((2.5, 2.4, 0), 7, 1.1, 1.3), ((-3.6, 2.4, 0), 5, .9, 1.5), ((3.7, .6, 0), 6, .9, 1.9), ((.2, 4.0, 0), 6, 1.6, 1.4)):
+    for (x, y, z), n, wide, tall in (((-2.75, 1.5, 0), 13, 1.30, 3.3), ((-3.7, 3.0, 0), 6, .9, 1.5), ((-.9, 3.4, 0), 6, 1.1, .75), ((1.6, 2.6, 0), 6, 1.4, .55), ((3.6, 1.6, 0), 6, .9, .9)):
         for i in range(n):
-            a = R.uniform(0, 2 * pi); r = wide * R.uniform(.1, 1) ** .7; b = np.array([x + r * math.cos(a), y + r * math.sin(a), 0.]); b[2] = ground(b); h = tall * R.uniform(.35, 1.0) * (1.15 - .5 * r / wide); d = unit(np.array([(b[0]) * .10 + R.uniform(-.16, .16), .42 + R.uniform(-.2, .2), 1.])); w = R.uniform(.24, .46) * (.75 + .28 * h); c.append((b - d * .6, b + d * h, w * 1.35, w * R.uniform(.45, .85), R.uniform(-.5, .5, 2)))
-    for x, y, z, r in ((-4.4, 1.0, 6.1, 1.15), (-4.9, .7, 5.0, .85), (4.3, 1.3, 6.3, 1.0), (4.95, 1.2, 5.2, .8), (-2.8, 3.7, 6.0, 1.3), (2.3, 4.3, 6.4, 1.2), (.0, 4.9, 5.0, 1.3), (-3.6, 3.7, 4.1, 1.1), (3.6, 3.9, 4.3, 1.0), (-1.5, .2, 9.3, .8)): t.append((np.array([x, y, z]), r, R.uniform(-.12, .12, 2)))
+            a = R.uniform(0, 2 * pi); r = wide * R.uniform(.1, 1) ** .7; b = np.array([x + r * math.cos(a), y + r * math.sin(a), 0.]); b[2] = ground(b); h = tall * R.uniform(.35, 1.0) * (1.15 - .5 * r / wide); d = unit(np.array([(b[0]) * .10 + R.uniform(-.16, .16), .42 + R.uniform(-.2, .2) - .25, 1.])); w = R.uniform(.24, .46) * (.75 + .28 * h); c.append((b - d * .6, b + d * h, w * 1.35, w * R.uniform(.45, .85), R.uniform(-.5, .5, 2)))
+    for x, y, z, r in ((-4.4, 1.0, 6.1, 1.15), (-4.9, .7, 5.0, .85), (4.3, 1.3, 6.3, 1.0), (4.95, 1.2, 5.2, .8), (-2.8, 3.7, 6.0, 1.3), (2.3, 4.3, 6.4, 1.2), (.0, 4.9, 5.0, 1.3), (-3.6, 3.7, 4.1, 1.1), (3.6, 3.9, 4.3, 1.0), (1.7, 1.0, 9.5, 1.25), (2.6, 2.5, 9.0, 1.4), (.6, 3.3, 9.6, 1.5), (3.7, 1.2, 8.1, 1.0)): t.append((np.array([x, y, z]), r, R.uniform(-.12, .12, 2)))
     return c, t
 COL, TAB = [], []
 def ground(p): z = np.linspace(12, 2, 120); d = flesh(np.stack([np.full(120, p[0]), np.full(120, p[1]), z], 1), False); i = np.nonzero(d < 0)[0]; return z[i[0]] if len(i) else 2.
@@ -106,7 +107,7 @@ def flesh(P, crust=True):
     # skin between the fingers
     for a, b in zip(FN[:-1], FN[1:]):
         c = (np.asarray(a[1]) + b[1]) / 2; m = np.nonzero(((P - c.astype(F32)) ** 2).sum(1) < 2.6 ** 2)[0]
-        if len(m): v = P[m]; da, ta = seg(v, a[0], a[1]); db, tb = seg(v, b[0], b[1]); n = unit(np.cross(np.asarray(a[1]) - a[0], np.asarray(b[1]) - np.asarray(a[1]))); h = np.abs((v - np.asarray(a[0])) @ n); wide = np.linalg.norm(np.asarray(a[1]) - b[1]); d[m] = smin(d[m], np.maximum(np.maximum(h - .05, da + db - wide * 1.02), v[:, 2] * 0 + np.maximum(ta, tb) - 1), .16)
+        if len(m): v = P[m]; da, ta = seg(v, a[0], a[1]); db, tb = seg(v, b[0], b[1]); n = unit(np.cross(np.asarray(a[1]) - a[0], np.asarray(b[1]) - np.asarray(a[1]))); h = np.abs((v - np.asarray(a[0])) @ n); wide = np.linalg.norm(np.asarray(a[1]) - b[1]); d[m] = smin(d[m], np.maximum(np.maximum(h - .07, da + db - wide * 1.10), np.maximum(ta, tb) - .999), .20)
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     # throat and belly are pleated like a whale's; the flanks sag in folds
     front = ss(.4, -1.2, y) * ss(-3, .2, z) * ss(3.1, 1.9, x); pl = x * (1.30 + .55 * ss(2.4, 5.6, z)) + .10 * np.sin(z * 1.3)
@@ -141,7 +142,7 @@ def surface():
             a = np.floor(np.array(lo) / vox).astype(int); b = np.ceil(np.array(hi) / vox).astype(int)
             for s in range(a[0], b[0], 24): I = np.stack(np.meshgrid(np.arange(s, min(s + 24, b[0])), np.arange(a[1], b[1]), np.arange(a[2], b[2]), indexing='ij'), -1); d = chunks(flesh, I.reshape(-1, 3) * vox).reshape(I.shape[:3]).astype(F32); g.copyFromArray(np.clip(d, -4 * vox, 4 * vox), ijk=(s, int(a[1]), int(a[2])))
         g.background = 4 * vox; p, q = g.convertToQuads(0.); return p * vox, q
-    vox = float(A[2]) if len(A) > 2 else .06; v, q = run([((-8.4, -10.2, -5.4), (8.4, 7.2, 13.2))], vox); say('shape', v.shape, v.min(0), v.max(0)); np.savez(W + '/shape.npz', v=v.astype(F32), q=q)
+    vox = float(A[2]) if len(A) > 2 else .06; v, q = run([((-8.6, -10.2, -5.6), (8.4, 7.2, 13.2))], vox); say('shape', v.shape, v.min(0), v.max(0)); np.savez(W + '/shape.npz', v=v.astype(F32), q=q)
 if stage == 'shape': surface(); sys.exit()
 def normals(v, q): n = np.zeros_like(v, float); g = np.cross(v[q[:, 2]] - v[q[:, 0]], v[q[:, 3]] - v[q[:, 1]]) if q.shape[1] == 4 else np.cross(v[q[:, 1]] - v[q[:, 0]], v[q[:, 2]] - v[q[:, 0]]); [np.add.at(n, q[:, i], g) for i in range(q.shape[1])]; return unit(n)
 def ppm(path, a): import zlib; a = (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8); h, w, _ = a.shape; raw = np.concatenate([np.zeros((h, 1), np.uint8), a.reshape(h, -1)], 1).tobytes(); k = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + k(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + k(b'IDAT', zlib.compress(raw, 3)) + k(b'IEND', b''))
@@ -212,6 +213,7 @@ def look(P, N, ao):
     c = c * (.62 + .55 * (i1 * a1 + i2 * (1 - a1)))[:, None] * (.75 + .5 * fbm(P, 3.5, 150, 3))[:, None]; rust = ss(.56, .72, fbm(P * np.array([1, 1, .35]), 1.1, 180)); c = mix(c, C(.095, .052, .026), (rust * .45 * (1 - kr))[:, None])
     rock = mix(C(.050, .050, .043), C(.125, .118, .095), ss(.35, .75, rk + .5)[:, None]); rock = mix(rock, C(.030, .044, .020), (ss(.50, .66, fbm(P, 1.4, 190)) * .8 * ss(-.2, .5, N[:, 2]))[:, None]); rock = mix(rock, C(.135, .060, .045), (ss(.63, .72, fbm(P, 1.7, 195)) * .6)[:, None]); c = mix(c, rock * (.7 + .6 * noise(P, 4., 197))[:, None], (kr * .95)[:, None])
     c = mix(c, C(.23, .215, .175) * (.45 + .7 * ib)[:, None], (crust * .85)[:, None]); c = mix(c, C(.036, .046, .022), (col_ * (1 - np.clip(r2 + p2, 0, 1)) * .55)[:, None]); c = mix(c, C(.30, .275, .235), (scr * .62 * (1 - kr))[:, None]); c = mix(c, C(.20, .19, .165), (mark * .45)[:, None])
+    cal = hd * ss(.36, .50, H[:, 2] + .10 * (fbm(P, 2.4, 230) - .5)) * ss(.45, .56, fbm(P, 1.05, 235, 3)); h += cal * (.05 * noise(P, 9., 236) + .03); c = mix(c, C(.215, .200, .160) * (.45 + .8 * noise(P, 7., 237))[:, None], (cal * .7)[:, None])
     gap = (1 - s1) * a1 + (1 - s2) * (1 - a1) * .6 + wr * .6; c = c * (1 - .55 * np.clip(gap, 0, 1) * (1 - kr))[:, None]; wet = ss(1.6, -.4, z + 1.2 * (fbm(P, .8, 200) - .5)); c = mix(c, C(.024, .030, .020), (wet * .38)[:, None]); c = mix(c, C(.040, .012, .011) * (.35 + .8 * noise(P, 2.4, 210))[:, None], inside[:, None]); rim = ss(.045, 0, np.abs(H[:, 2] - lip(H[:, 1]))) * (H[:, 1] > .4) * hd * (1 - inside); c = mix(c, C(.16, .13, .11), (rim * .5)[:, None]); c = c * (.35 + .65 * ao)[:, None]
     ro = np.clip(.42 + .24 * kr + .22 * crust + .16 * (fbm(P, 2.2, 220, 3) - .5) + .10 * np.clip(gap, 0, 1) - .12 * wet - .08 * front, .2, .95); ro = mix(ro, .24, inside)
     # lit from inside: down in the gills, in the joints of the reef, and in rows of small lamps such as fish have where there is no sun

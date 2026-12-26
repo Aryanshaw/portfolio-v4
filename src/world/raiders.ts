@@ -46,7 +46,7 @@ export class Raiders {
   scatter(at: THREE.Object3D | null) { this.ships.forEach((s, i) => { if (s.lost < 0) s.lost = 0; if (at && i === Math.min(1, this.n - 1)) s.caught = 0; }); this.over = at; }
   private over: THREE.Object3D | null = null;
 
-  private split(s: Raider, t: number, x: number, y: number, z: number, n: number) { for (let i = 0; i < n; i++) { const a = i * 2.4, h = this.dice(); this.air.emit(t, x, y, z, Math.cos(a) * (3 + 9 * h), 4 + 9 * this.dice(), Math.sin(a) * (3 + 9 * h), 0.7 + 1.6 * h, SPLINTER, 1.7); } for (let i = 0; i < 5; i++) this.air.emit(t, x, y, z, (this.dice() - 0.5) * 5, 2 + 2 * i, (this.dice() - 0.5) * 5, 5 + i, i ? SMOKE : FIRE, 1.6 + 0.3 * i, 0.6); if (s) s.vr += 0.22; }
+  private split(s: Raider | null, t: number, x: number, y: number, z: number, n: number) { for (let i = 0; i < n; i++) { const a = i * 2.4, h = this.dice(); this.air.emit(t, x, y, z, Math.cos(a) * (3 + 9 * h), 4 + 9 * this.dice(), Math.sin(a) * (3 + 9 * h), 0.7 + 1.6 * h, SPLINTER, 1.7); } for (let i = 0; i < 5; i++) this.air.emit(t, x, y, z, (this.dice() - 0.5) * 5, 2 + 2 * i, (this.dice() - 0.5) * 5, 5 + i, i ? SMOKE : FIRE, 1.6 + 0.3 * i, 0.6); if (s) s.vr += 0.22; }
   /** Does a shot of hers meet one of them? */
   hit(p: V, v: V, dt: number, t: number) {
     if (this.T < 0) return false;
@@ -82,7 +82,7 @@ export class Raiders {
     });
     for (const h of this.hulls) h.instanceMatrix.needsUpdate = true; this.hurt.needsUpdate = true;
     this.shots.forEach((b, i) => {
-      if (b.on) { b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); const near = Math.hypot(b.p.x - p.x, b.p.z - p.z), y = b.p.y - p.y; if (b.near && near < 5.5 && y > 0 && y < 9) { b.on = false; this.split(null as unknown as Raider, t, b.p.x, b.p.y, b.p.z, 16); const side = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; if (!calm) ship.kick(side * 1.6); this.hunt.knock(calm ? 0 : 0.55); cry("hit", 1); } else if (b.p.y < waves.height(b.p.x, b.p.z, t)) { b.on = false; this.air.column(t, b.p.x, b.p.y, b.p.z, 15, 4.6, 15); this.hunt.knock(calm ? 0 : 0.12 * clamp(24 / near, 0, 1)); cry("splash", clamp(40 / near, 0.2, 1)); } }
+      if (b.on) { b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); const near = Math.hypot(b.p.x - p.x, b.p.z - p.z), y = b.p.y - p.y; if (b.near && near < 5.5 && y > 0 && y < 9) { b.on = false; this.split(null, t, b.p.x, b.p.y, b.p.z, 16); const side = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; if (!calm) ship.kick(side * 1.6); this.hunt.knock(calm ? 0 : 0.55); cry("hit", 1); } else if (b.p.y < waves.height(b.p.x, b.p.z, t)) { b.on = false; this.air.column(t, b.p.x, b.p.y, b.p.z, 15, 4.6, 15); this.hunt.knock(calm ? 0 : 0.12 * clamp(24 / near, 0, 1)); cry("splash", clamp(40 / near, 0.2, 1)); } }
       M.makeTranslation(b.p.x, b.on ? b.p.y : -999, b.p.z); this.balls.setMatrixAt(i, M);
     }); this.balls.instanceMatrix.needsUpdate = true;
     if (!shown && !this.shots.some((b) => b.on)) this.end();
