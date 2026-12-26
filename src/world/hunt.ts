@@ -25,6 +25,7 @@ const DREAD: Record<Act, [number, number]> = { none: [0, 0], gathering: [0.05, 0
 export class Hunt {
   act: Act = "none"; /** Seconds into this part. */ T = 0; danger = 0; shake = 0; swell: Swell[] = [];
   /** The way out, while there is one. */ way: V | null = null; private out = new V3(); /** How far out she is, 0 to 1. */ gone = 0;
+  /** What stood in the way has been driven off: the way out is shorter. */ eased = false;
   /** Set by whoever is doing the part, when it is over before its time. */ done = false;
   onAct?: (a: Act, was: Act) => void;
   private armed = true; private rest = 0; private hush = 0; private hold = 0; private run = 0; private dir = 0;
@@ -44,7 +45,7 @@ export class Hunt {
   /** Something has struck hard: 1 is as hard as anything does. */
   knock(k: number) { if (!this.calm) this.shake = Math.min(1, this.shake + k); }
   wave(t: number, x: number, z: number, r: number, h: number) { if (this.swell.length > 5) this.swell.shift(); this.swell.push({ x, z, r, h, t }); }
-  to(a: Act) { const was = this.act; this.act = a; this.T = 0; this.done = false; if (a === "escape") { this.gone = this.run = 0; this.way = this.out; } if (a === "clear" || a === "none") this.way = null; this.onAct?.(a, was); }
+  to(a: Act) { const was = this.act; this.act = a; this.T = 0; this.done = false; if (a === "none" || a === "giant") this.eased = false; if (a === "escape") { this.gone = this.run = 0; this.way = this.out; } if (a === "clear" || a === "none") this.way = null; this.onAct?.(a, was); }
 
   update(t: number, dt: number, ship: Ship, raw: number, sailing: boolean) {
     const p = ship.root.position; this.shake = damp(this.shake, 0, 2.6, dt); if (this.swell.length && t - this.swell[0].t > 30) this.swell.shift();
@@ -62,7 +63,7 @@ export class Hunt {
     this.danger = damp(this.danger, d0 + (d1 - d0) * e, a === "clear" ? 1.6 : 0.9, dt); if (!this.on && this.danger < 0.002) this.danger = 0;
     if (late) this.lean(dt, ship, p);
     if (a === "escape") { // whichever way she runs, that is the way out: it swings round to meet her, and she always gets there
-      if (!this.run) this.dir = ship.heading; this.dir += turn(this.dir, ship.heading) * (1 - Math.exp(-0.55 * dt)); this.run += ship.speed * dt; this.gone = Math.max(this.gone, clamp(Math.max(this.T / LAST.escape, this.run / 700), 0, 1));
+      if (!this.run) this.dir = ship.heading; this.dir += turn(this.dir, ship.heading) * (1 - Math.exp(-0.55 * dt)); this.run += ship.speed * dt; this.gone = Math.max(this.gone, clamp(Math.max(this.T / (this.eased ? 13 : LAST.escape), this.run / 700), 0, 1));
       const far = 40 + 640 * (1 - this.gone); this.out.set(p.x + Math.sin(this.dir) * far, 0, p.z - Math.cos(this.dir) * far);
     }
   }

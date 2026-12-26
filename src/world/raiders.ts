@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { model } from "./assets";
-import { DROPS, FIRE, SMOKE, SPLINTER, VAPOUR, type Burst } from "./burst";
+import { DROPS, FIRE, SMOKE, SPLINTER, VAPOUR, near, skin, slack, type Aim, type Burst } from "./burst";
 import type { Hunt } from "./hunt";
 import { THRU, clamp, damp, smooth, weather } from "./shared";
 import type { Ship } from "./ship";
@@ -48,13 +48,14 @@ export class Raiders {
 
   /** Wood coming apart, on something that is itself under way. With a ship of theirs, there is powder about, and it burns. */
   private split(s: Raider | null, t: number, x: number, y: number, z: number, n: number, wx: number, wz: number) { for (let i = 0; i < n; i++) { const a = i * 2.4, h = this.dice(); this.air.emit(t, x, y, z, wx + Math.cos(a) * (2 + 6 * h), 3 + 7 * this.dice(), wz + Math.sin(a) * (2 + 6 * h), (s ? 0.6 : 0.35) + (s ? 1.5 : 0.8) * h, SPLINTER, 1.5); } for (let i = 0; i < 5; i++) this.air.emit(t, x, y, z, wx + (this.dice() - 0.5) * 5, 2 + 2 * i, wz + (this.dice() - 0.5) * 5, (s ? 5 : 2.6) + i, i || !s ? SMOKE : FIRE, 1.6 + 0.3 * i, s ? 0.6 : 0); if (s) s.vr += 0.22; }
-  /** Does a shot of hers meet one of them? */
-  hit(p: V, v: V, dt: number, t: number) {
-    if (this.T < 0) return false;
-    for (const s of this.ships) { if (s.k < 0.3 || s.caught >= 0) continue; const x = p.x + v.x * dt - s.p.x, z = p.z + v.z * dt - s.p.z, y = p.y + v.y * dt - s.p.y, fx = Math.sin(s.h), fz = -Math.cos(s.h), a = x * fx + z * fz, b = -x * fz + z * fx; if (Math.abs(a) > 17 || Math.abs(b) > (y > 8 ? 4 : 5.5) || y < -2 || y > 26) continue;
-      s.hp--; this.split(s, t, p.x, Math.max(p.y, s.p.y + 3), p.z, 14, fx * s.v, fz * s.v); if (s.hp <= 1) s.burn = Math.max(s.burn, 0.35); if (s.hp <= 0) { s.burn = 1; if (s.mast === 0) s.mast = 0.01 * (b > 0 ? -1 : 1); if (s.lost < 0) s.lost = 0; } return true; }
-    return false;
+  /** What of them lies under a line from the eye: see the kraken's. A hull, and the masts over it. */
+  pick(o: V, d: V, far: number, wide: number, out: V, reach = 1e9): Aim | null {
+    if (this.T < 0) return null; let score = 1e9, who = -1, part = 0;
+    for (let i = 0; i < this.ships.length; i++) { const s = this.ships[i]; if (s.k < 0.3 || s.caught >= 0) continue; for (let n = 0; n < 2; n++) { this.span(s, n); const c = near(o, d, A, B), r = n ? 3.2 : 4.6, m = Math.max(0, c.miss - r) / (slack(c.t) * wide * (n ? 0.7 : 1.3)), k = m + c.t * 4e-4 + n * 0.1; if (c.t > 0 && c.t - r < reach && m < 1 && k < score) { score = k; who = i; part = n; } } }
+    if (who < 0) return null; const s = this.ships[who]; this.span(s, part); skin(o, d, A, B, part ? 1.5 : 4, far, out); const f = Math.sin(s.h), g = -Math.cos(s.h), x = out.x - s.p.x, y = Math.max(2.5, out.y - s.p.y), z = out.z - s.p.z, l = clamp(x * f + z * g, -14, 14), r = clamp(-x * g + z * f, -4.4, 4.4); return { who: "raider", i: who, score, at: (q) => { const f = Math.sin(s.h), g = -Math.cos(s.h); q.set(s.p.x + f * l - g * r, s.p.y + y, s.p.z + g * l + f * r); return this.T >= 0 && s.k > 0; } };
   }
+  private span(s: Raider, n: number) { const f = Math.sin(s.h), g = -Math.cos(s.h); if (n) { A.set(s.p.x, s.p.y + 7, s.p.z); B.set(s.p.x, s.p.y + 24, s.p.z); } else { A.set(s.p.x - f * 12, s.p.y + 3.5, s.p.z - g * 12); B.set(s.p.x + f * 12, s.p.y + 3.5, s.p.z + g * 12); } }
+  strike(m: Aim, p: V, v: V, t: number) { const s = this.ships[m.i], fx = Math.sin(s.h), fz = -Math.cos(s.h); s.hp--; this.split(s, t, p.x, Math.max(p.y, s.p.y + 3), p.z, 14, fx * s.v, fz * s.v); if (s.hp <= 1) s.burn = Math.max(s.burn, 0.35); if (s.hp <= 0) { s.burn = 1; if (s.mast === 0) s.mast = 0.01 * (-v.x * fz + v.z * fx > 0 ? -1 : 1); if (s.lost < 0) s.lost = 0; } return 9; }
 
   private fire(s: Raider, t: number, ship: Ship, waves: Waves, cry: (w: string, k: number) => void, calm: boolean) {
     const b = this.shots.find((q) => !q.on); if (!b) return; const p = ship.root.position, fx = Math.sin(s.h), fz = -Math.cos(s.h), side = Math.sign((p.x - s.p.x) * -fz + (p.z - s.p.z) * fx) || 1, d = (this.dice() - 0.5) * 12; this.shotsFired++; b.near = this.shotsFired % 4 === 3;

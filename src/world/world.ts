@@ -271,9 +271,11 @@ export class World {
   get bearings() { const p = this.ship.root.position; return { x: p.x, z: p.z, heading: this.ship.heading, yaw: this.yaw, storm: this.wild.squall }; }
   private ray = new THREE.Raycaster(); private hit = new THREE.Vector2();
   /** Is he under the pointer? Same coordinates as pointer(). */
-  onCaptain(x: number, y: number) { if (this.state.mode === "voyage" || this.state.mode === "letter" || this.fade < 0.9) return false; this.ray.setFromCamera(this.hit.set(x, y), this.cam); return captainAt(this.ray.ray); }
+  /** In the thick of it a click is a shot, whatever else is under the pointer. */
+  private get fighting() { return this.state.mode === "sail" && this.wild.act !== "none"; }
+  onCaptain(x: number, y: number) { if (this.fighting || this.state.mode === "voyage" || this.state.mode === "letter" || this.fade < 0.9) return false; this.ray.setFromCamera(this.hit.set(x, y), this.cam); return captainAt(this.ray.ray); }
   /** The bottle under the pointer opens the letter. */
-  onBottle(x: number, y: number) { const m = this.state.mode; if ((m !== "title" && m !== "sail") || this.fade < 0.9) return false; this.ray.setFromCamera(this.hit.set(x, y), this.cam); return this.bottle.under(this.ray.ray); }
+  onBottle(x: number, y: number) { const m = this.state.mode; if (this.fighting || (m !== "title" && m !== "sail") || this.fade < 0.9) return false; this.ray.setFromCamera(this.hit.set(x, y), this.cam); return this.bottle.under(this.ray.ray); }
   /** The ship herself, from the opening shot: take the wheel. */
   onShip(x: number, y: number) { if (this.state.mode !== "title" || this.fade < 0.9) return false; this.ray.setFromCamera(this.hit.set(x, y), this.cam); return this.ship.under(this.ray.ray); }
   /** Is the drake under the pointer? A stare annoys it, a press annoys it at once. */
