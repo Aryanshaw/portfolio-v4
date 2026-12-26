@@ -1,4 +1,5 @@
 import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata, Viewport } from "next";
 import { IM_Fell_English, Instrument_Sans, La_Belle_Aurore, Pirata_One } from "next/font/google";
 import "./globals.css";
@@ -21,7 +22,7 @@ export const viewport: Viewport = { themeColor: "#0b1418", width: "device-width"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${fell.variable} ${ui.variable} ${flag.variable} ${hand.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}<Analytics /></body>
+      <body className="min-h-full">{children}<Analytics /><SpeedInsights /></body>
     </html>
   );
 }
