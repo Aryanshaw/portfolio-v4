@@ -111,6 +111,6 @@ export class Kraken {
     this.tex.needsUpdate = true;
     // for a moment, in a trough, the thing itself
     const up = smooth(T, 8.4, 10.6) * (1 - smooth(T, 13.4, 15.4)) * (off >= 0 ? Math.max(0, 1 - off) : 1); this.head.visible = up > 0.01;
-    if (this.head.visible) { const l = this.tall ? 44 : 26, r = this.tall ? 31 : 38, x = this.o.x + this.f.x * l - this.f.z * r, z = this.o.z + this.f.z * l + this.f.x * r; this.hy = waves.height(x, z, t); this.head.position.set(x, this.hy - 16 + 19.5 * up + 0.4 * Math.sin(T * 0.9), z); this.head.rotation.y = Math.atan2(-(p.z - this.f.z * 45 - z), p.x - this.f.x * 45 - x) + 0.28; this.eye.copy(this.head.position).setY(this.hy + 6); this.seen = up; foam(x, z, 19, 0.9 * up); }
+    if (this.head.visible) { const l = this.tall ? 58 : 26, r = this.tall ? 25 : 38, x = this.o.x + this.f.x * l - this.f.z * r, z = this.o.z + this.f.z * l + this.f.x * r; this.hy = waves.height(x, z, t); this.head.position.set(x, this.hy - 16 + 19.5 * up + 0.4 * Math.sin(T * 0.9), z); this.head.rotation.y = Math.atan2(-(p.z - this.f.z * 45 - z), p.x - this.f.x * 45 - x) + 0.28; this.eye.copy(this.head.position).setY(this.hy + 6); this.seen = up; foam(x, z, 19, 0.9 * up); }
   }
 }
