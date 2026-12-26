@@ -35,6 +35,7 @@ export default function Voyage() {
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null), world = useRef<World | null>(null), pins = useRef<HTMLDivElement>(null), walls = useRef<DOMRect[]>([]), menu = useRef<HTMLElement>(null);
   const [s, setS] = useState<State>(START), [load, setLoad] = useState(0), [ready, setReady] = useState(false), [dead, setDead] = useState(false), [sound, setSound] = useState(false), [log, setLog] = useState<Item | null>(null), [seen, setSeen] = useState<Sight[]>([]), [toast, setToast] = useState<Sight | null>(null);
+  const tap = useRef(-1e4); // when W last went down: twice quickly means run
   const opener = useRef<HTMLElement | null>(null); // where the reader goes back to
   useEffect(() => { if (world.current) world.current.reading = !!log; if (!log) { opener.current?.focus({ preventScroll: true }); opener.current = null; } }, [log]);
   const goTo = useCallback((h: string, quick = false) => { const w = world.current; if (!w) return; const { to, item } = find(h); if (to === "letter") w.letter(); else if (to === "sea") { if (w.state.mode !== "sail") w.leave(); } else if (to === "home") { if (w.state.mode !== "title") w.home(); } else void w.go(to, item, quick); }, []);
@@ -110,10 +111,11 @@ export default function Voyage() {
       if (w.state.mode === "letter") { if (k === "escape") w.home(); return; }
       if (w.state.mode === "voyage") { if (k === "escape" || k === "enter" || k === " ") { e.preventDefault(); w.skip(); } return; }
       if (w.state.mode === "isle") { if (/^(arrowright|arrowdown|pagedown)$/.test(k)) { e.preventDefault(); show(w.state.item + 1); } else if (/^(arrowleft|arrowup|pageup)$/.test(k)) { e.preventDefault(); show(w.state.item - 1); } else if (k === "escape") { if (w.state.item >= 0) show(-1); else w.leave(); } }
-      else if (/^(w|a|s|d|arrow(up|down|left|right))$/.test(k)) { if (w.state.mode === "title") w.leave(); w.keys.add(k); if (k.startsWith("arrow")) e.preventDefault(); }
+      else if (k === "shift") { if (w.state.mode === "sail") w.keys.add(k); }
+      else if (/^(w|a|s|d|arrow(up|down|left|right))$/.test(k)) { if (!e.repeat && /^(w|arrowup)$/.test(k)) { if (e.timeStamp - tap.current < 360) w.keys.add("run"); tap.current = e.timeStamp; } if (w.state.mode === "title") w.leave(); w.keys.add(k); if (k.startsWith("arrow")) e.preventDefault(); }
       else if (k === "e" && w.state.near) go(w.state.near);
     };
-    const up = (e: KeyboardEvent) => world.current?.keys.delete(e.key.toLowerCase()), blur = () => world.current?.keys.clear();
+    const up = (e: KeyboardEvent) => { const k = e.key.toLowerCase(), w = world.current; w?.keys.delete(k); if (/^(w|arrowup)$/.test(k)) w?.keys.delete("run"); }, blur = () => world.current?.keys.clear();
     addEventListener("keydown", down); addEventListener("keyup", up); addEventListener("blur", blur);
     return () => { removeEventListener("keydown", down); removeEventListener("keyup", up); removeEventListener("blur", blur); };
   }, [go, show, log]);
@@ -131,6 +133,7 @@ export default function Voyage() {
     const f = (e: WheelEvent) => { if ((e.target as Element).closest?.(".log, .letter, nav")) return; if (e.ctrlKey) return; /* a pinch is the browser's */ e.preventDefault(); scroll((Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1)); };
     el.addEventListener("wheel", f, { passive: false }); return () => el.removeEventListener("wheel", f);
   }, [scroll]);
+  const run = useCallback((on: boolean) => { const w = world.current; if (on) w?.keys.add("run"); else w?.keys.delete("run"); }, []);
   const wheel = useCallback((v: number) => { if (world.current) world.current.steer = v; }, []);
 
   return (
@@ -179,8 +182,8 @@ export default function Voyage() {
       {s.mode === "sail" && <Chart world={world} />}
       {s.mode === "sail" && (
         <section className="helm">
-          {s.near ? <button className="go" onClick={() => go(s.near!)}>Drop anchor at {stop(s.near).place}</button> : <p><span className="keys">WASD to steer. Drag to look, scroll to stand back, click to fire.</span><span className="touch">Drag to look around, tap to fire.</span>{seen.length > 0 && <span className="tally">{seen.length} of 7 strange things found</span>}</p>}
-          <div className="touch wheel"><button aria-label="Steer left" onPointerDown={() => wheel(-1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&larr;</button><button aria-label="Steer right" onPointerDown={() => wheel(1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&rarr;</button></div>
+          {s.near ? <button className="go" onClick={() => go(s.near!)}>Drop anchor at {stop(s.near).place}</button> : <p><span className="keys">WASD to steer, Shift to run. Drag to look, scroll to stand back, click to fire.</span><span className="touch">Drag to look around, tap to fire.</span>{seen.length > 0 && <span className="tally">{seen.length} of 7 strange things found</span>}</p>}
+          <div className="touch wheel"><button aria-label="Steer left" onPointerDown={() => wheel(-1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&larr;</button><button style={{ marginLeft: "auto", marginRight: "0.7rem" }} onPointerDown={() => run(true)} onPointerUp={() => run(false)} onPointerLeave={() => run(false)} onContextMenu={(e) => e.preventDefault()}>Run</button><button aria-label="Steer right" onPointerDown={() => wheel(1)} onPointerUp={() => wheel(0)} onPointerLeave={() => wheel(0)}>&rarr;</button></div>
         </section>
       )}
 

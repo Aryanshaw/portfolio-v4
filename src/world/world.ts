@@ -24,15 +24,21 @@ import { films } from "./isles/films";
 import { Bottle } from "./bottle";
 import { captain, captainAt, updateCrew } from "./crew";
 import { Wild } from "./wild";
+import { omen } from "./squall";
 import { Hands } from "./hands";
 import { halo } from "./isles/common";
 
 const BUILD: Record<IsleId, (l: Land) => Promise<Isle>> = { lagoon, fort, graves, forge, pages, harbour, yard, films };
 export type Mode = "title" | "sail" | "voyage" | "isle" | "letter";
+/** What the story of the storm may ask of the camera and the sea. Any of it may be missing. */
+type Tale = Partial<{ threat: THREE.Vector3 | null; shake: number; swell: { x: number; z: number; r: number; h: number; t: number }[]; way: THREE.Vector3 | null }>;
 export type State = { mode: Mode; isle: IsleId | null; item: number; near: IsleId | null };
 /** Something with a place on screen: a pin to click. */
 export type Pin = { id: string; x: number; y: number; on: boolean; far: number };
 
+const NONE: { x: number; z: number; r: number; h: number; t: number }[] = [];
+/** Never less than either, and no corner where one takes over from the other. */
+const above = (a: number, b: number, k: number) => 0.5 * (a + b + Math.sqrt((a - b) ** 2 + k * k));
 /** Where the hull is felt: along the keel, and out to each bilge. */
 const PROBES = [[24, 0], [17, 0], [8, 4.4], [8, -4.4], [-4, 4.6], [-4, -4.6], [-17, 3.6], [-17, -3.6]];
 /** Starts and stops with no jerk, and never hurries in the middle. */
@@ -73,7 +79,7 @@ export class World {
     this.sky = new Sky(this.r, this.scene, hi);
     this.ocean = new Ocean(this.r, hi ? { n: 256, ang: 240, step: 0.032, wide: 4.6, reflScale: 0.36 } : { n: 128, ang: 190, step: 0.042, wide: 7, reflScale: 0.3 });
     this.post = new Post(this.r, 0, hi, this.ocean);
-    this.scene.add(this.ocean.mesh, this.ship.root, this.bottle.root, this.wild.root); this.wild.thunder = () => this.sound.thunder(); this.ocean.stir = this.wild.stir;
+    this.scene.add(this.ocean.mesh, this.ship.root, this.bottle.root, this.wild.root); this.wild.thunder = (near) => this.sound.thunder(near > 0.55); this.ocean.stir = this.wild.stir;
     this.ocean.u.uBot.value = this.bottle.lie; this.lights = new Lights(this.scene, hi ? 5 : 3); this.hands = new Hands(this, halo(0xffa552, 1, 0.9));
     this.ocean.u.uLand.value = this.land.depth;
     this.land.sea = (id, x, z) => { const i = isle(id); return this.ocean.waves.height(i.x + x, i.z + z); };
@@ -110,7 +116,7 @@ export class World {
       const built = await BUILD[id](this.land);
       if (this.dead) return;
       await Promise.all([this.compile(ground), this.compile(built.group)]);
-      const gone = () => this.dead; await breath(); this.sky.prime(isle(id).mood); for (const o of [ground, built.group]) await warm(this.r, this.scene, this.cam, o, gone); if (this.dead) return;
+      const gone = () => this.dead; await breath(); this.sky.prime(isle(id).mood); if (id === "fort") this.sky.prime("gale"); for (const o of [ground, built.group]) await warm(this.r, this.scene, this.cam, o, gone); if (this.dead) return;
       (this.ocean.u.uLandBox.value as THREE.Vector4[])[n].set(ISLES[n].x, ISLES[n].z, 240, 0);
       this.scene.add(ground, built.group); built.group.traverse((o) => { if (o.layers.mask === 4) this.post.over.push(o); });
       this.isles.set(id, built); this.sort(id, built.group); this.solid(id, built.group); settle(ground); settle(built.group);
@@ -151,19 +157,19 @@ export class World {
   /** Cast off: cut to open water, then arrive. */
   async go(id: IsleId, item = -1, quick = false) {
     if (this.state.isle === id && this.state.mode === "isle") return this.show(item);
-    const trip = ++this.trip, was = this.state.mode;
+    const trip = ++this.trip, was = this.state.mode === "voyage" && this.held_ ? "isle" : this.state.mode;
     this.set({ mode: "voyage", isle: id, item: -1, near: null });
-    const sky = this.sky.settled; this.skyFrom = sky ?? this.sky.mostly; this.skyTo = isle(id).mood; this.skyK = 0; this.skyHold = !sky; // the weather turns inside the fog, never in plain sight; caught between two, it holds still until the bank has closed
+    const sky = this.sky.settled; this.skyFrom = sky ?? this.sky.mostly; this.skyTo = isle(id).mood; this.skyK = 0; this.skyHold = !sky; this.held_ = was === "isle"; // the weather turns inside the fog, never in plain sight; caught between two, it holds still until the bank has closed
     const ready = this.loadIsle(id), wait = (s: number) => Promise.race([new Promise<void>((r) => setTimeout(r, s * 1000)), new Promise<void>((r) => (this.skipTo = r))]);
-    const shut = async (rate: number) => { this.fadeTo = 0; this.fadeRate = quick || this.calm ? 9 : rate; while (this.fade > 0.05 && trip === this.trip && !this.dead) await new Promise((r) => setTimeout(r, 30)); };
-    if (was === "isle" || was === "letter" || !sky) { await shut(3.4); if (trip !== this.trip) return; this.skyHold = false; if (sky || was === "isle") this.seaRoad(id); this.mist = 0.6; this.fadeTo = 1; this.fadeRate = 2.2; }
+    const shut = async (rate: number) => { this.fadeTo = 0; this.fadeRate = quick || this.calm ? 9 : rate; while (this.fade > 0.05 && trip === this.trip && !this.dead) { if (this.fade < 0.2) this.fadeRate = Math.max(this.fadeRate, 7); await new Promise((r) => setTimeout(r, 15)); } }; // the last of it goes quickly: by then there is nothing left to see
+    if (was === "isle" || was === "letter" || !sky) { await shut(3.4); if (trip !== this.trip) return; this.skyHold = this.held_ = false; if (sky || was === "isle") this.seaRoad(id); this.mist = 0.56; this.fadeTo = 1; this.fadeRate = 2.8; }
     this.mistTo = 0.45; this.turning = true;
     if (!this.calm && !quick) await wait(was === "title" ? 4.4 : 3.6);
     await ready;
     if (trip !== this.trip) return;
-    await shut(3); // the bank closes over her, and stays shut until the island is there and its weather has settled
+    await shut(3.4); // the bank closes over her, and stays shut until the island is there and its weather has settled
     if (trip !== this.trip) return;
-    this.skyK = 1; this.turning = false; this.mist = this.mistTo = 0; this.fadeRate = 1.5;
+    this.skyK = 1; this.turning = false; this.mist = this.mistTo = 0; this.fadeRate = 1.25;
     this.moor(id); if (item >= 0) { this.pick(this.isles.get(id)!.items[item], true); this.set({ item }); } this.fadeTo = 1;
   }
   /** Someone has seen enough open water. */
@@ -222,7 +228,7 @@ export class World {
       this.q = damp(this.q, this.qTo, 5.5, dt); const near = Math.round(this.q) + 0;
       if (Math.abs(this.q - near) < 0.0015 && Math.abs(this.qTo - near) < 0.004) { this.q = this.qTo = near; this.scrub = false; }
       const i = Math.min(Math.floor(this.q), this.sights - 1), f = this.q - i; this.stand(i, this.from); this.stand(Math.min(i + 1, this.sights - 1), this.to); if (!this.scrub) { this.stand(near, this.to); this.stand(near, this.from); }
-      const far = this.from.p.distanceTo(this.to.p) > 75; this.veil = far ? Math.max(0, 1 - Math.abs(f - 0.5) * 3.2) : 0; this.move = this.scrub ? (far ? (f < 0.5 ? f * 0.3 : 1 - (1 - f) * 0.3) : f) : 1; // a long road goes through the fog
+      const far = this.from.p.distanceTo(this.to.p) > 75; this.veil = far ? clamp(1.07 - Math.abs(f - 0.5) * 3.4, 0, 1) : 0; this.move = this.scrub ? (far ? (f < 0.5 ? f * 0.3 : 1 - (1 - f) * 0.3) : f) : 1; // a long road goes through the fog
       this.radius = lerp(i < 0 ? 105 : 46, i + 1 < 0 ? 105 : 46, f); this.from_ = i < 0 ? 105 : 46; if (near !== this.state.item) this.set({ item: near }); this.push = damp(this.push, 0, 4, dt); this.shotAt = this.t;
     } else { this.q = this.state.mode === "isle" ? this.state.item : -1; this.veil = 0; }
     this.onScroll?.(this.q, this.over, this.way);
@@ -299,13 +305,16 @@ export class World {
 
   private track: THREE.Vector3[] = []; private towed = 0;
   private helm(dt: number) {
-    const s = this.ship, p = s.root.position, m = this.state.mode;
+    const s = this.ship, p = s.root.position, m = this.state.mode; if (m !== "sail") s.rush = Math.max(0, s.rush - dt);
     if (m === "letter") { s.throttle = 0.6; s.rudder = damp(s.rudder, 0, 1, dt); }
     else if (m === "title") { s.throttle = 3.2; s.rudder = damp(s.rudder, Math.sin(this.t * 0.1) * 0.12, 1, dt); if (Math.hypot(p.x, p.z) > 260) s.rudder = damp(s.rudder, 1, 2, dt); } // circles home, well clear of the islands' weather
     else if (m === "sail") {
       const k = this.keys, want = (k.has("d") || k.has("arrowright") ? 1 : 0) - (k.has("a") || k.has("arrowleft") ? 1 : 0) + this.steer;
       s.rudder = damp(s.rudder, clamp(want, -1, 1), 1.8, dt);
-      s.throttle = k.has("w") || k.has("arrowup") ? 24 : k.has("s") || k.has("arrowdown") ? 2 : 13;
+      { // running: asked for, or because something is after her. It takes a second and a half to come on, and is let go of before the ground comes up
+        const back = k.has("s") || k.has("arrowdown"), flee = /raiders|escape/.test(this.wild.act) && Math.abs(s.rudder) < 0.6, room = Math.max(this.shoal(p.x + s.fx * 75, p.z + s.fz * 75), this.shoal(p.x + s.fx * 140, p.z + s.fz * 140), this.shoal(p.x + s.fx * 35, p.z + s.fz * 35)) < -7, on = (k.has("shift") || k.has("run") || flee) && !back && room && !this.towed;
+        s.rush = clamp(s.rush + (on ? dt / 1.5 : -dt / (room ? 1.9 : 0.8)), 0, 1); s.throttle = back ? 2 : lerp(k.has("w") || k.has("arrowup") ? 24 : 13, 34 + 11 * Math.max(this.wild.storm, flee ? 1 : 0), s.rush * s.rush * (3 - 2 * s.rush));
+      }
       const T = this.track, last = T[T.length - 1];
       if (this.stuck > 2.5 && T.length > 1) this.towed = Math.min(8, T.length); // hard aground: the tide takes her back the way she came, which was all water
       if (this.towed > 0 && last) {
@@ -353,9 +362,12 @@ export class World {
       const b = this.bottle.root.position; if (narrow > 1) { wantP.set(b.x + 0.9, b.y + 0.95, b.z + 3.9); wantL.set(b.x, b.y - 0.1, b.z); } else { wantP.set(b.x + 0.8, b.y + 0.52, b.z + 2.1); wantL.set(b.x + 0.7, b.y + 0.14, b.z); } n.fov = damp(n.fov, 40, 2, dt); n.dof = 1.5; stiff = T < 0.1 ? 1e3 : 5;
       n.p.lerp(wantP, 1 - Math.exp(-stiff * dt)); n.l.lerp(wantL, 1 - Math.exp(-stiff * dt)); this.cam.position.copy(n.p); this.cam.position.y = Math.max(n.p.y, this.ocean.waves.height(n.p.x, n.p.z) + 0.4); this.cam.lookAt(n.l); this.finishCam(); return;
     } else if (m === "sail") {
-      if (!this.gaze.held) this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-(this.gaze.held ? 14 : 5) * dt); if (Math.abs(this.steer) + this.keys.size > 0 && !this.wild.look) this.yaw = damp(this.yaw, 0, 0.7, dt);
-      const L = this.wild.look; if (L && Math.abs(this.yawV) < 0.004) { const q = turn(s.heading, Math.atan2(L.x - p.x, -(L.z - p.z))); this.yaw = damp(this.yaw, clamp(q - Math.sign(q) * (this.cam.aspect < 1 ? 0.4 : 0.8), -1.7, 1.7), 1.1, dt); } // turn to look, keeping our own masts out of the way
-      const a = s.heading + this.yaw + Math.PI, d = 58 * narrow * (this.zoom = damp(this.zoom, this.reach, 5, dt)), c = Math.cos(this.pitch); wantP.set(p.x + Math.sin(a) * d * c, 5 + Math.sin(this.pitch) * d, p.z - Math.cos(a) * d * c); wantL.set(p.x + s.fx * 16, 11, p.z + s.fz * 16); if (narrow === 1) { const o = d * 0.27; this.tr.set(-Math.cos(a) * o, 0, -Math.sin(a) * o); wantP.add(this.tr); wantL.add(this.tr); } /* she keeps to the left, or her own sails would hide where she is going */ n.fov = damp(n.fov, 46 + s.speed * 0.3, 1.5, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 3;
+      if (!this.gaze.held) this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-(this.gaze.held ? 14 : 5) * dt); const over = this.back > 8.2 && !!this.tale.threat && this.run > 0.35; if (Math.abs(this.steer) + this.keys.size > 0 && !this.wild.look && !over) this.yaw = damp(this.yaw, 0, 0.7, dt);
+      const L = over ? null : this.wild.look; if (L && Math.abs(this.yawV) < 0.004) { const q = turn(s.heading, Math.atan2(L.x - p.x, -(L.z - p.z))); this.yaw = damp(this.yaw, clamp(q - Math.sign(q) * (this.cam.aspect < 1 ? 0.4 : 0.8), -1.7, 1.7), 1.1, dt); } // turn to look, keeping our own masts out of the way
+      const R = (this.run = damp(this.run, ease(s.rush), 2.2, dt)), wild = this.ocean.waves.gale.value, foe = this.tale.threat; this.lift = damp(this.lift, (p.y + 1.75) * 0.8 * Math.min(1, wild * 2 + R), 1.7, dt); // in a great sea the lens rides up and down with her, a little late
+      if (foe && R > 0.35 && !this.gaze.held && !this.steer && Math.abs(s.rudder) < 0.5) { const was = this.back; this.back = (this.back + dt) % 11.6; if (this.back > 8.2) { let q = turn(s.heading, Math.atan2(foe.x - p.x, -(foe.z - p.z))); if (was <= 8.2) this.flank = Math.sign(q) || 1; if (q * this.flank < -1.6) q += this.flank * Math.PI * 2; /* dead astern is as near by one side as by the other: keep to the one we began with */ this.swing = damp(this.swing, 3.6, 2.4, dt); this.yaw = damp(this.yaw, q - this.flank * 0.55, this.swing, dt); } else { this.swing = this.back < 0.1 ? 0 : damp(this.swing, 2.4, 1.6, dt); if (this.back < 4) this.yaw = damp(this.yaw, 0, this.swing, dt); } } else this.back = 4; // a look over the stern now and then
+      const lean = 0.3 * R * (1 - Math.min(1, Math.abs(this.yaw))), a = s.heading + this.yaw + Math.PI - lean, d = lerp(58, 45, R * (1 - 0.8 * Math.min(1, Math.abs(this.yaw)))) * narrow * (this.zoom = damp(this.zoom, this.reach, 5, dt)), t = lerp(this.pitch, this.pitch * 0.42 + 0.012, R), c = Math.cos(t); wantP.set(p.x + Math.sin(a) * d * c, lerp(5, 3.4, R) + Math.sin(t) * d + this.lift, p.z - Math.cos(a) * d * c); wantL.set(p.x + s.fx * lerp(16, 30, R), lerp(11, 9.5, R) + this.lift * 0.92, p.z + s.fz * lerp(16, 30, R)); if (narrow === 1) { const o = d * lerp(0.27, 0.16, R); this.tr.set(-Math.cos(a) * o, 0, -Math.sin(a) * o); wantP.add(this.tr); wantL.add(this.tr); } /* she keeps to the left, or her own sails would hide where she is going */ n.fov = damp(n.fov, 46 + s.speed * 0.3 + 9 * R, 1.5, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 3;
+    } else if (m === "voyage" && this.held_) { this.cam.position.copy(n.p); this.cam.lookAt(n.l); this.finishCam(); return; // the fog comes to where we stand
     } else if (m === "voyage") { // two set-ups: close along the hull, then wide off the bow
       if (T < 2.1) { sh(-27, 17, 5.2, wantP); sh(30, -3, 9, wantL); n.fov = damp(n.fov, 50, 3, dt); } else { sh(58, 30, 2.6, wantP); sh(0, 0, 11, wantL); n.fov = damp(n.fov, 34, 30, dt); }
       stiff = T < 0.1 || (T > 2.1 && T < 2.2) ? 1e3 : 4; n.dof = 0;
@@ -379,11 +391,18 @@ export class World {
     const q = 1 - Math.exp(-stiff * dt);
     // follow the ship exactly, ease only the framing
     this.tr.set(s.fx * s.speed * dt, 0, s.fz * s.speed * dt); n.p.add(this.tr).lerp(wantP, q); n.l.add(this.tr).lerp(wantL, q);
-    this.cam.position.copy(n.p); this.cam.position.y = Math.max(this.cam.position.y, this.ocean.waves.height(n.p.x, n.p.z) + 1.5) + (this.calm ? 0 : Math.sin(this.t * 0.7) * 0.12);
-    this.cam.lookAt(n.l); if (!this.calm) this.cam.rotateZ(Math.sin(this.t * 0.5) * 0.006 + s.rudder * 0.012);
+    this.cam.position.copy(n.p); if (m === "sail") { const x = n.p.x - p.x, z = n.p.z - p.z, l = Math.hypot(x, z) || 1, k = above(l, 32 * narrow * Math.min(1, this.zoom), 9) / l; this.cam.position.x = p.x + x * k; this.cam.position.z = p.z + z * k; } // swinging round her, the lens goes round and not across
+    const W = this.ocean.waves, rough = m === "sail" ? W.gale.value : 0;
+    if (rough > 0.02 || s.rush > 0) { // dry, and with nothing but air between the lens and her deck
+      let y = above(n.p.y, W.height(this.cam.position.x, this.cam.position.z) + 2.2, 1.6); for (const f of [0.3, 0.6]) { const x = lerp(this.cam.position.x, p.x, f), z = lerp(this.cam.position.z, p.z, f); y = above(y, Math.min(n.p.y + 11, (W.height(x, z) + 1.4 - f * (p.y + 9)) / (1 - f)), 1.6); }
+      this.dry = this.dry === null ? y - n.p.y : damp(this.dry, y - n.p.y, 5, dt); this.cam.position.y = Math.max(n.p.y + this.dry, W.height(this.cam.position.x, this.cam.position.z) + 1);
+    } else { this.dry = null; this.cam.position.y = Math.max(this.cam.position.y, W.height(this.cam.position.x, this.cam.position.z) + 1.5); }
+    if (!this.calm) this.cam.position.y += Math.sin(this.t * 0.7) * 0.12;
+    this.jolt[0] = damp(this.jolt[0], s.slam, 11, dt); this.jolt[1] = damp(this.jolt[1], clamp(this.tale.shake ?? 0, 0, 1), 16, dt); // a blow comes in over a few frames, or it looks like a dropped one
+    this.cam.lookAt(n.l); if (!this.calm) { const q = this.t, j = 0.0035 * this.run * clamp(s.speed / 30, 0, 1.4) + 0.008 * this.jolt[0] + 0.022 * this.jolt[1]; this.cam.rotateZ(Math.sin(q * 0.5) * 0.006 + s.rudder * (0.012 + 0.075 * this.run) + s.tilt * 0.22 * Math.max(this.run, rough * 0.6)); if (j > 1e-4) { this.cam.rotateX(j * (Math.sin(q * 9.1) * 0.6 + Math.sin(q * 14.3 + 1) * 0.4)); this.cam.rotateY(j * (Math.sin(q * 7.7 + 2) * 0.6 + Math.sin(q * 12.9) * 0.4)); this.cam.rotateZ(j * 0.8 * Math.sin(q * 6.3 + 4)); } }
     this.finishCam();
   }
-  private zoom = 1;
+  private zoom = 1; private run = 0; private lift = 0; private back = 4; private jolt = [0, 0]; private flank = 1; private swing = 0; private dry: number | null = null;
   private tl = new THREE.Vector3(); private tr = new THREE.Vector3();
   /** The log is open on the right, so the picture makes room. */
   reading = false; private sx = 0; private sy = 0;
@@ -394,30 +413,33 @@ export class World {
   }
 
   /** The fog bank: how thick, how thick it means to be, and how far the weather has turned inside it. */
-  private mist = 0; private mistTo = 0; private fadeRate = 2.2; private turning = false; private skyFrom: MoodName = "gold"; private skyTo: MoodName = "gold"; private skyK = 1; private skyHold = false;
-  private weather() {
+  private mist = 0; private mistTo = 0; private fadeRate = 2.2; private turning = false; private skyFrom: MoodName = "gold"; private skyTo: MoodName = "gold"; private skyK = 1; private skyHold = false; private held_ = false;
+  private air = { m: "gold" as MoodName, k: 0, mode: "" };
+  private weather(dt: number) {
     if (this.state.mode === "voyage") { if (!this.skyHold) this.sky.set(this.skyFrom, this.skyTo, THREE.MathUtils.smoothstep(this.skyK, 0, 1)); return; }
     const s = this.state; if (s.mode === "isle" && s.isle) { const m = isle(s.isle).mood; this.sky.set(m, m, 1); return; }
     const p = this.ship.root.position; let best = 0, m: MoodName = "gold";
-    for (const i of ISLES) { if (!this.isles.has(i.id)) continue; const k = 1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - i.x, p.z - i.z), 290, 600); if (k > best) { best = k; m = i.mood; } }
-    if (this.wild.storm > best) { best = this.wild.storm; m = "storm"; }
+    for (const i of ISLES) { if (!this.isles.has(i.id)) continue; const k = (1 - THREE.MathUtils.smoothstep(Math.hypot(p.x - i.x, p.z - i.z), 290, 600)) * (1 - omen.gloom); if (k > best) { best = k; m = i.mood; } }
+    if (omen.gloom > best) { best = omen.gloom; m = "gale"; }
+    // from one weather to another she always passes through the open sea's own, and never faster than an eye can follow
+    const A = this.air, cut = this.fade < 0.05 || s.mode !== A.mode; if (cut) { A.m = m; A.k = best; A.mode = s.mode; } else if (m !== A.m && A.k > 0.01) A.k = Math.max(0, A.k - dt * 0.55); else { A.m = m; A.k += clamp(best - A.k, -dt * 0.3, dt * 0.3); } m = A.m; best = A.k;
     this.sky.set("gold", m, best);
   }
 
   step(dt: number) {
-    this.t += dt; U.uTime.value = this.t; this.ocean.waves.close = this.state.mode === "letter";
+    this.t += dt; U.uTime.value = this.t; this.ocean.waves.close = this.state.mode === "letter" || this.ship.rush > 0 || this.ocean.waves.gale.value > 0.02;
     const s = this.ship, h = this.hold;
     if (!h) this.helm(dt);
     s.still = this.calm; s.glow.value = (1.5 / this.sky.now.exposure) * (1 - THREE.MathUtils.smoothstep(U.uSunDir.value.y, 0.3, 0.48)); // nobody lights a lamp at noon
     s.update(dt, this.t, this.ocean.waves);
     if (h) { this.cam.position.set(...h.p); this.cam.lookAt(...h.l); this.cam.fov = h.fov ?? 38; this.cam.updateProjectionMatrix(); if (h.mood) this.sky.set(h.mood, h.mood, 1); this.post.dof = h.dof ?? 0; this.post.focus = Math.hypot(h.p[0] - h.l[0], h.p[1] - h.l[1], h.p[2] - h.l[2]); }
-    else { this.direct(dt); this.weather(); }
+    else { this.direct(dt); this.weather(dt); }
     const m = this.sky.now, o = this.ocean;
     { const e = this.cam.matrixWorld.elements, d = U.uSunDir.value, k = clamp(-(e[8] * d.x + e[9] * d.y + e[10] * d.z), 0, 1) ** 4; this.post.iris = this.state.mode === "isle" ? 1 : 1 / (1 + k * Math.max(0, m.power * m.exposure - 6) * 0.11); }
     this.post.under = clamp((o.waves.height(this.cam.position.x, this.cam.position.z) - this.cam.position.y) * 12, 0, 1); this.post.water.copy(this.sky.water.value);
-    o.waves.sea.value = damp(o.waves.sea.value, m.sea, this.fade < 0.05 ? 1e3 : 0.8, dt);
+    o.waves.sea.value = damp(o.waves.sea.value, m.sea, this.fade < 0.05 ? 1e3 : 0.8, dt); o.waves.gale.value = m.gale || o.waves.gale.value > 0.004 ? damp(o.waves.gale.value, m.gale, this.fade < 0.05 ? 1e3 : 0.55, dt) : 0; // a long sea takes longer to get up, and to lie down
     o.u.uDeep.value.fromArray(m.deep); o.u.uScat.value.fromArray(m.scat); o.u.uShal.value.fromArray(m.shal); o.u.uGlow.value = m.glow; o.u.uClear.value = m.clear;
-    o.update(this.t, dt, { x: s.root.position.x, z: s.root.position.z, fx: s.fx, fz: s.fz, speed: s.speed });
+    o.update(this.t, dt, { x: s.root.position.x, z: s.root.position.z, fx: s.fx, fz: s.fz, speed: s.speed, dip: s.dip, slam: s.slam });
     const at = this.state.mode === "isle" && !h && this.move >= 1 && this.fade > 0.5 ? this.state.isle : null, I = at ? this.isles.get(at) : undefined, shut = Math.abs(this.gaze.x) < 0.02 && !!(this.state.item < 0 ? I?.arrive : I?.items[this.state.item])?.shut;
     { const c = this.cam.matrixWorld.elements, dx = s.root.position.x - c[12], dz = s.root.position.z - c[14], n = Math.hypot(c[0], c[2]) || 1, x = Math.abs(dx * c[0] + dz * c[2]) / n, z = (dx * c[2] - dz * c[0]) / n, a = Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect); s.root.visible = !(shut && x * Math.cos(a) - z * Math.sin(a) > 27); } // moored out of the picture: its shadow and its reflection cost as much as the ship
     const lone = this.state.mode === "isle" && !h && this.state.isle && this.isles.get(this.state.isle)?.alone ? this.state.isle : null;
@@ -431,6 +453,7 @@ export class World {
     this.scene.environmentIntensity = 1 + U.uFlash.value * 3; // lightning lights the stone as well as the air
     { // the bottle drifts across the opening shot, and round again
       const b = this.bottle, q = b.root.position; if (this.state.mode === "title") { const v = this.tl.copy(q).project(this.cam); if (v.z > 1 || Math.abs(v.x) > 1.35 || Math.hypot(q.x - this.cam.position.x, q.z - this.cam.position.z) > 90) { const p = s.root.position; q.set(p.x + 8 + s.fx * 9, 0, p.z + 41 + s.fz * 9); } } b.root.visible = this.state.mode !== "isle"; if (b.root.visible) b.update(this.t, o.waves); else b.lie.setX(1e6); }
+    omen.act = this.wild.act; omen.danger = this.wild.danger; this.ocean.waves.throws = this.tale.swell ?? NONE;
     if (!h) this.wild.update(this.t, dt, s, o.waves, this.cam, this.state.mode, this.state.isle, this.calm);
     const inIsle = this.state.mode === "isle" && !h, f = this.fv;
     if (inIsle || h) f.copy(this.cam.position).lerp(h ? this.tl.set(...h.l) : this.now.l, 0.75); else f.copy(s.root.position);
@@ -440,14 +463,15 @@ export class World {
     this.lights.update(this.cam.position, h ? this.tl.set(...h.l) : this.now.l, dt);
     if (!h) this.hands.update(dt);
     this.radius = h?.shadow ?? (this.scrub ? this.radius : inIsle ? lerp(this.from_, this.state.item < 0 ? 105 : 46, ease(this.move)) : 52);
-    this.sky.update(f, this.radius);
+    this.sky.strike(omen.bolt); this.sky.update(f, this.radius);
     this.fade = damp(this.fade, this.fadeTo, this.fadeRate, dt); if (Math.abs(this.fade - this.fadeTo) < 0.004) this.fade = this.fadeTo;
     this.mist = damp(this.mist, this.mistTo, 0.9, dt); if (this.turning) this.skyK = Math.min(1, this.skyK + dt / 3.4 * clamp(this.mist * 2.4 - 0.3, 0, 1));
     this.post.bank = 1 - (1 - Math.max(this.mist, this.veil)) * (1 - ease(clamp(1 - this.fade, 0, 1)));
-    this.sound.update(m, s.speed, this.t, this);
+    this.post.haste = this.calm || h ? 0 : clamp(this.run * clamp((s.speed - 14) / 24, 0, 1) + 0.35 * clamp(this.tale.shake ?? 0, 0, 1), 0, 1); this.post.drops = this.state.mode === "sail" && !h ? damp(this.post.drops, this.wild.storm * clamp(0.45 + (s.rush > 0.3 ? clamp(s.dip * 0.16, 0, 0.5) : 0), 0, 1), 0.5, dt) : 0; this.post.calm = this.calm; this.sound.update(m, s.speed, this.t, this);
     this.pins();
   }
   private bolt = false;
+  private get tale() { return this.wild as Tale; }
 
   private pins() {
     if (!this.onPins) return;
@@ -456,7 +480,7 @@ export class World {
     const I = s.mode === "isle" && s.isle ? this.isles.get(s.isle) : undefined;
     if (I) { const g = I.group.position; I.items.forEach((i, n) => { const q = i.pin ?? i.l; v.set(g.x + q[0], q[1] + (i.tag ?? 0), g.z + q[2]); put("i" + n, 0, s.item < 0 && this.move >= 1); }); }
     if (s.mode === "title" || s.mode === "sail") { const q = this.bottle.root.position; v.set(q.x, q.y + 0.9, q.z); const d = Math.hypot(q.x - this.cam.position.x, q.z - this.cam.position.z); put("bottle", 0, d < 110 && (s.mode === "sail" || this.cam.aspect > 1.2)); }
-    if (s.mode === "sail") { this.wild.pin(v); const d = Math.hypot(v.x - this.ship.root.position.x, v.z - this.ship.root.position.z); put("storm", d, d > 120 && this.wild.storm < 0.2); }
+    if (s.mode === "sail") { this.wild.pin(v); v.y = 170; const d = Math.hypot(v.x - this.ship.root.position.x, v.z - this.ship.root.position.z); put("storm", d, d > 120 && this.wild.storm < 0.2); }
     if (s.mode === "sail") for (const i of ISLES) { const d = Math.hypot(i.x - this.ship.root.position.x, i.z - this.ship.root.position.z); v.set(i.x, 74, i.z); put(i.id, d, d > 200); }
     this.onPins(out);
   }
@@ -486,9 +510,9 @@ export class World {
    * for good: whatever kept the machine busy a moment ago may be over, so a smaller size is questioned again and again.
    */
   private judge(gap: number) {
-    const k = this.state.mode === "isle" ? this.state.isle! : "sea";
+    const k = this.state.mode === "isle" ? this.state.isle! : this.wild.storm > 0.3 ? "storm" : "sea";
     if (this.fade < 0.95 || gap > 250 || this.isles.size < ISLES.length || document.hidden) return; // unpacking isn't sailing
-    if (k !== this.place) { this.place = k; this.gaps.length = this.slow = 0; this.tried = false; this.half = this.halves.has(k); }
+    if (k !== this.place) { this.place = k; if ((k === "sea" || k === "storm") && this.sizes.has(k)) this.size(this.sizes.get(k)!); this.gaps.length = this.slow = 0; this.tried = false; this.half = this.halves.has(k); }
     const g = this.gaps, R = this.steps, i = R.findIndex((x) => x < this.scale + 0.01), last = i >= (this.weak || this.quality === "low" ? R.length - 1 : 3), h = this.hope.get(k) ?? { till: 0, wait: 6 }; this.hope.set(k, h);
     if (this.half) { if (this.t < h.till) return; this.half = false; this.halves.delete(k); g.length = 0; } // held to thirty: see whether that is still needed
     g.push(gap); if (g.length < 100) return;

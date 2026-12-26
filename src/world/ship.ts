@@ -75,6 +75,10 @@ export class Ship {
   /** Running for her life: how far past her best speed she is, 0 to 1. */
   rush = 0;
   rudder = 0;
+  /** How far the stem is under, in metres; less than nothing when it hangs in the air. And how hard it last came down, 0 to 1, dying away. */
+  dip = 0; slam = 0;
+  /** How far she lies over, in radians. */
+  get tilt() { return this.roll; }
   /** Less motion, for people who asked. */
   still = false;
   /** Lamplight, against the exposure of the hour. Set by the world. */
@@ -141,24 +145,27 @@ export class Ship {
 
   update(dt: number, t: number, waves: Waves) {
     const p = this.root.position;
-    this.speed = damp(this.speed, this.throttle, 0.55, dt);
+    this.speed = damp(this.speed, this.throttle, this.rush > 0 || this.speed > 26 ? 0.95 : 0.55, dt);
     this.heading += this.rudder * dt * 0.34 * clamp(this.speed / 9, 0.12, 1);
     p.x += this.fx * this.speed * dt;
     p.z += this.fz * this.speed * dt;
     const at = (f: number, s: number) => waves.height(p.x + this.fx * f - this.fz * s, p.z + this.fz * f + this.fx * s, t);
     const bow = at(14, 0), stern = at(-14, 0), port = at(0, -5), star = at(0, 5), mid = at(0, 0);
     const ty = (bow + stern + port + star + mid) / 5;
-    // sprung, so it has weight and arrives late
-    this.vy += ((ty - this.y) * 5 - this.vy * 2.6) * dt; this.y += this.vy * dt;
-    this.vp += ((Math.atan2(bow - stern, 28) * 0.9 - this.pitch) * 4 - this.vp * 2.4) * dt; this.pitch += this.vp * dt;
-    const heel = -this.rudder * 0.09 * clamp(this.speed / 12, 0, 1.3) - 0.035;
-    this.vr += ((Math.atan2(port - star, 10) * 0.55 + heel - this.roll) * 2.4 - this.vr * 1.5) * dt; this.roll += this.vr * dt;
+    // sprung, so it has weight and arrives late; running, she is through the short waves before they can lift her
+    const run = clamp((this.speed - 16) / 22, 0, 1), soft = 1 - 0.38 * run;
+    this.vy += ((ty - this.y) * 5 * soft - this.vy * 2.6 * Math.sqrt(soft)) * dt; this.y += this.vy * dt;
+    this.vp += ((Math.atan2(bow - stern, 28) * 0.9 + 0.022 * run - this.pitch) * 4 * soft - this.vp * 2.4 * Math.sqrt(soft)) * dt; this.pitch += this.vp * dt;
+    { const dip = at(17, 0) - (this.y + 17 * Math.sin(this.pitch)), v = dt > 1e-4 ? (dip - this.dip) / dt : 0; this.dip = dip; this.slam = Math.max(0, this.slam - dt * (0.5 + this.slam * 1.6)); // she comes down off a crest: the sea stops her bow, takes some of her way, and throws itself over it
+      if (v > 2.6 && dip > 0.5 && this.slam < 0.25 && !this.still) { const k = clamp((v - 2.2) / 5, 0.15, 1); this.slam = k; this.vp += 0.05 * k; this.vy += 0.55 * k; this.speed *= 1 - 0.05 * k; } }
+    const heel = -this.rudder * 0.09 * clamp(this.speed / 12, 0, 1.3 + 0.8 * run) - 0.035;
+    this.vr += ((Math.atan2(port - star, 10) * 0.55 * (1 - 0.3 * run) + heel - this.roll) * 2.4 - this.vr * 1.5) * dt; this.roll += this.vr * dt;
     p.y = this.y - 1.75; // the scan's keel depth leaves her riding high
     this.root.rotation.set(0, -this.heading, 0);
     this.body.rotation.set(this.pitch, 0, this.roll);
     // what the hull, the canvas and the flag need to know
     this.body.updateWorldMatrix(true, false); this.hull.value.copy(this.body.matrixWorld).invert(); this.line.value.set(mid, (bow - stern) / 28, ((bow + stern) / 2 - mid) / 196, (star - port) / 10);
-    this.fill.value = damp(this.fill.value, clamp(this.speed / 13, 0, 1.4) * 1.1 - 0.45 - Math.abs(this.rudder) * 0.35, 0.9, dt); this.luff.value = damp(this.luff.value, this.still ? 0 : clamp(Math.abs(this.rudder) * 0.9 + (this.speed < 1 ? 0.12 : 0), 0, 1), 1.4, dt);
+    this.fill.value = damp(this.fill.value, clamp(this.speed / 13, 0, 1.4 + 0.5 * this.rush) * 1.1 - 0.45 - Math.abs(this.rudder) * 0.35, 0.9, dt); this.luff.value = damp(this.luff.value, this.still ? 0 : clamp(Math.abs(this.rudder) * 0.9 + (this.speed < 1 ? 0.12 : 0), 0, 1), 1.4, dt);
     for (const l of this.lamps) { if (l.userData.flicker) { l.userData.flicker(t, this.glow.value); l.children[1].visible = false; } else (l as THREE.Sprite).material.opacity = 0.96 + 0.04 * Math.sin(t * 4.1 + l.position.x) * Math.sin(t * 2.3); }
     if (this.flag) { // the wind comes over the quarter, where the sails say it does, and is slower to turn than she is
       const want = this.heading + 0.5, d = Math.atan2(Math.sin(want - this.wind), Math.cos(want - this.wind)); this.wind += Math.abs(d) > 0.7 ? d : d * (1 - Math.exp(-0.8 * dt)); const w = 6.5 + this.speed * 0.25 + (this.still ? 0 : 1.2 * Math.sin(t * 0.37)), M = this.body.matrixWorld, h = this.head, R = this.flag;

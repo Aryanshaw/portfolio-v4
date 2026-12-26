@@ -64,12 +64,6 @@ function mist(n: number, u: Record<string, THREE.IUniform>, body: string) {
         vec3 D=normalize(vP-cameraPosition); float mu=max(0.,dot(D,uSunDir)); vec3 c=vec3(.86,.9,.93)*(amb*.85+uSunCol*(.05+.32*pow(mu,6.)+.05*n)); o=vec4(mix(c,air.rgb,air.a),k); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = 9; return me;
 }
-/** Torn off the crests by the wind, wherever the sea nearby is breaking. */
-export const spindrift = (n: number, u: Record<string, THREE.IUniform>, L0: number, L1: number) => mist(n, u, `
-        float T=1.5+1.3*r.w, x=uTime/T+r.z, t=fract(x), i=floor(x); const float B=190.; vec2 s=vec2(fract(r.x+h1(i+r.w*7.)),fract(r.y+h1(i*1.7+r.z*9.)))*B, b=cameraPosition.xz+mod(s-cameraPosition.xz,B)-B*.5;
-        vec4 A=textureLod(d0,b/${L0.toFixed(2)},0.); float f=smoothstep(.35,.8,A.a)*smoothstep(.62,1.05,uSea); if(f>.01){ vec3 D=A.xyz+textureLod(d1,b/${L1.toFixed(2)},0.).xyz; float w=5.+7.*uSea*r.w;
-          v=vec3(uWind.x*w,(1.2+2.6*r.z)*(1.-1.5*t),uWind.y*w); p=vec3(b.x,0.,b.y)+D+vec3(uWind.x*w*t*T*.6,(1.2+2.6*r.z)*t*(1.-.75*t)*T*.55+.1,uWind.y*w*t*T*.6);
-          fine=step(.6,r.x); size=(.5+1.5*r.w)*(.6+1.5*t); k=2.4; a=f*smoothstep(0.,.18,t)*smoothstep(1.,.35,t)*.42*smoothstep(B*.5,B*.32,length(b-cameraPosition.xz)); }`);
 /** Thrown up by the stem. Each drop remembers where the bow was, and how hard it struck, when it left the water. */
 export const bowSpray = (n: number, u: Record<string, THREE.IUniform>) => mist(n, u, `
         float T=1.15+.55*r.w, x=uTime/T+r.z, t=fract(x), born=(floor(x)-r.z)*T; int sl=int(mod(floor(born*30.),64.)); vec4 A=texelFetch(uBow,ivec2(sl,0),0), H=texelFetch(uBow,ivec2(sl,1),0);

@@ -30,7 +30,7 @@ export class Wild {
   stir = Array.from({ length: 8 }, () => new THREE.Vector4()); private stirs = 0;
   act: Act = "none"; /** How near the worst of it is, 0 to 1. */ danger = 0;
   /** Whatever deserves a turn of the head. */
-  look: V | null = null; thunder?: () => void;
+  look: V | null = null; thunder?: (near: number) => void;
   private stare = new Map<Sight, number>(); private low = typeof location !== "undefined" && (/q=low/.test(location.search) || matchMedia("(pointer: coarse)").matches);
   private sq = new Squall(this.low); spray = new Spray(this.low ? 70 : 150);
   private serp = new Serpent();

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { U, SKY, NOISE, blit, pass, lerp } from "./shared";
 import { packed, release, squeeze } from "./squeeze";
+import { omen } from "./squall";
 import { picture } from "./assets";
 import { MOODS, type Mood, type MoodName } from "./moods";
 
@@ -40,9 +41,9 @@ export class Sky {
       void main(){ float a=(vUv.x-.5)*6.2831853,b=(vUv.y-.5)*3.14159265; vec3 d=vec3(cos(a)*cos(b),sin(b),sin(a)*cos(b));
       vec3 up=sky(vec3(d.x,abs(d.y),d.z),3.); o=vec4(d.y>=0.?min(up,vec3(9.)):mix(up*.12,sea*2.,.5),1.); }`, { ...U, sea: { value: new THREE.Color(0.01, 0.05, 0.06) } });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: { ...U, uWater: this.water, uMoon: this.moon }, side: THREE.BackSide, depthWrite: false,
+      glslVersion: THREE.GLSL3, uniforms: { ...U, uWater: this.water, uMoon: this.moon, uSheet: { value: omen.sheet } }, side: THREE.BackSide, depthWrite: false,
       vertexShader: "precision highp float; in vec3 position; uniform mat4 projectionMatrix,viewMatrix; out vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }",
-      fragmentShader: `precision highp float; in vec3 d; out vec4 o; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}${`uniform vec4 uFog; uniform vec3 uWater; uniform float uTime,uCover,uMoon;`}
+      fragmentShader: `precision highp float; in vec3 d; out vec4 o; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}${`uniform vec4 uFog; uniform vec3 uWater; uniform float uTime,uCover,uMoon; uniform vec4 uSheet;`}
         void main(){ vec3 v=normalize(d); vec3 c=sky(vec3(v.x,max(v.y,0.),v.z),0.);
           if(uMoon>0.&&v.y>0.){ // the photograph's moon is a burnt-out blot: hold the glow down, then hang a real one in it, with its seas, and stars round about
             float an=acos(clamp(dot(v,uSunDir),-1.,1.)); vec3 X=normalize(cross(uSunDir,vec3(0.,1.,0.))), Y=cross(X,uSunDir); vec2 m=vec2(dot(v,X),dot(v,Y))/.0155; float w=max(fwidth(m.x),fwidth(m.y));
@@ -51,6 +52,7 @@ export class Sky {
             float d=length(m), sea=smoothstep(.36,.6,fbm(m*2.1+4.3)); c=mix(c,vec3(1.,.97,.9)*(1.15-.55*sea)*(.7+.3*sqrt(max(0.,1.-d*d))),uMoon*smoothstep(1.+w,1.-w,d)); }
           if(uCover>0.&&v.y>0.){ vec2 q=v.xz/(v.y+.09); float n=fbm(q*.8+uTime*.008)+.35*fbm(q*2.6-uTime*.014); float k=smoothstep(.38,.78,n)*smoothstep(.0,.12,v.y); // low scud, drawn over the photograph
             vec3 g=sky(normalize(vec3(v.x,.22,v.z)),6.); c=mix(c,min(c,g*1.6),uCover); /* no stars through cloud */ c=mix(c,g*mix(1.05,.42,smoothstep(.5,.95,n)),uCover*(.55+.45*k)); }
+          if(uSheet.w>0.&&v.y>0.){ vec2 q=v.xz/(v.y+.25); float n=fbm(q*1.7+uTime*.01)*.6+fbm(q*5.3)*.4; c+=vec3(.5,.62,1.)*uSheet.w*pow(max(0.,dot(v,normalize(uSheet.xyz))),22.)*(.15+2.2*n*n); } // a stroke that stays inside the cloud
           c*=1.+(h12(gl_FragCoord.xy)-.5)*.03; // hides 8-bit steps
           vec3 air=sky(normalize(vec3(v.x,max(v.y,0.)+.035,v.z)),5.5)*uFog.w;
           c=mix(c,air,clamp(exp(-max(v.y,0.)*uFog.z*.9)*min(1.,uFog.y*260.+uFog.x*160.),0.,1.));
@@ -90,7 +92,7 @@ export class Sky {
     const A = MOODS[a] as Mood, B = MOODS[b] as Mood, n = this.now;
     const mixv = (x: number[], y: number[], o: number[]) => x.forEach((v, i) => (o[i] = lerp(v, y[i], mix)));
     for (const k of ["sun", "tint", "fog", "deep", "scat", "shal", "lift", "gain"] as const) mixv(A[k], B[k], n[k]);
-    for (const k of ["power", "sea", "glow", "exposure", "sat", "bloom", "rays", "el", "cover", "clear"] as const) n[k] = lerp(A[k], B[k], mix);
+    for (const k of ["power", "sea", "gale", "glow", "exposure", "sat", "bloom", "rays", "el", "cover", "clear"] as const) n[k] = lerp(A[k], B[k], mix);
     n.az = A.az + ((((B.az - A.az) % 360) + 540) % 360 - 180) * mix;
     U.uSkyA.value = ta ?? tb!; U.uSkyB.value = tb ?? ta!; U.uSkyMix.value = mix;
     U.uSkyRot.value.set(SUN_U[A.sky] - azU(n.az), SUN_U[B.sky] - azU(n.az));
@@ -114,6 +116,10 @@ export class Sky {
     return e;
   }
 
+  /** For the length of a stroke the light comes from where it fell: shadows, glitter and all. Undone by the next `set`. */
+  strike(b: THREE.Vector4) {
+    if (b.w < 0.01) return; const k = Math.min(1, b.w * 1.6), d = U.uSunDir.value, p = this.now.power + 13 * b.w; d.lerp(this.X.set(b.x, b.y, b.z), k > 0.25 ? 1 : 0).normalize(); this.now.power = p; this.now.sun = [lerp(this.now.sun[0], 0.62, k), lerp(this.now.sun[1], 0.76, k), lerp(this.now.sun[2], 1, k)]; U.uSunCol.value.fromArray(this.now.sun).multiplyScalar(p); U.uCover.value *= 1 - k;
+  }
   update(focus: THREE.Vector3, radius: number) {
     const s = this.sun, d = U.uSunDir.value, c = s.shadow.camera;
     s.color.fromArray(this.now.sun); s.intensity = this.now.power * 0.62;
