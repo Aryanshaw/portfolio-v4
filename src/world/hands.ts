@@ -4,7 +4,7 @@ import { SMOKE, VAPOUR, type Aim } from "./burst";
 import type { World } from "./world";
 
 /** How dark it is, by the sky overhead: what the lantern is worth. */
-const DARK: Record<string, number> = { night: 1, reel: 0.8, ember: 0.7, dusk: 0.55, storm: 0.35 };
+const DARK: Record<string, number> = { night: 1, reel: 0.8, ember: 0.7, twilight: 0.7, dusk: 0.55, storm: 0.35 };
 /** A shot: where it is, how fast, what it is meant for if anything, how long it has still to go, and how much of its trail it owes. */
 type Ball = { m: THREE.Mesh; p: THREE.Vector3; v: THREE.Vector3; on: boolean; aim: Aim | null; left: number; owed: number };
 /** Seconds a shot takes to go so many metres. */
