@@ -29,7 +29,7 @@ export class Sky {
   private envAt = "";
   private mEnv = pass(`out vec4 o; uniform samplerCube x, y; uniform float k, lod; uniform int f; void main(){ vec2 q=vUv*2.-1.;
     vec3 d=f==0?vec3(1.,-q.y,-q.x):f==1?vec3(-1.,-q.y,q.x):f==2?vec3(q.x,1.,q.y):f==3?vec3(q.x,-1.,-q.y):f==4?vec3(q.x,-q.y,1.):vec3(-q.x,-q.y,-1.); o=mix(textureLod(x,d,lod),textureLod(y,d,lod),k); }`, { x: { value: null }, y: { value: null }, k: { value: 0 }, lod: { value: 0 }, f: { value: 0 } });
-  private moon = { value: 0 };
+  private moon = { value: 0 }; private gale = { value: 0 };
   /** The colour of deep water with nothing in it. */
   water = { value: new THREE.Color() }; private wc = [0, 0, 0];
   private X = new THREE.Vector3(); private Y = new THREE.Vector3();
@@ -41,9 +41,9 @@ export class Sky {
       void main(){ float a=(vUv.x-.5)*6.2831853,b=(vUv.y-.5)*3.14159265; vec3 d=vec3(cos(a)*cos(b),sin(b),sin(a)*cos(b));
       vec3 up=sky(vec3(d.x,abs(d.y),d.z),3.); o=vec4(d.y>=0.?min(up,vec3(9.)):mix(up*.12,sea*2.,.5),1.); }`, { ...U, sea: { value: new THREE.Color(0.01, 0.05, 0.06) } });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: { ...U, uWater: this.water, uMoon: this.moon, uSheet: { value: omen.sheet } }, side: THREE.BackSide, depthWrite: false,
+      glslVersion: THREE.GLSL3, uniforms: { ...U, uWater: this.water, uMoon: this.moon, uGale: this.gale, uSheet: { value: omen.sheet } }, side: THREE.BackSide, depthWrite: false,
       vertexShader: "precision highp float; in vec3 position; uniform mat4 projectionMatrix,viewMatrix; out vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }",
-      fragmentShader: `precision highp float; in vec3 d; out vec4 o; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}${`uniform vec4 uFog; uniform vec3 uWater; uniform float uTime,uCover,uMoon; uniform vec4 uSheet;`}
+      fragmentShader: `precision highp float; in vec3 d; out vec4 o; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}${`uniform vec4 uFog; uniform vec3 uWater; uniform float uTime,uCover,uMoon,uGale; uniform vec4 uSheet;`}
         void main(){ vec3 v=normalize(d); vec3 c=sky(vec3(v.x,max(v.y,0.),v.z),0.);
           if(uMoon>0.&&v.y>0.){ // the photograph's moon is a burnt-out blot: hold the glow down, then hang a real one in it, with its seas, and stars round about
             float an=acos(clamp(dot(v,uSunDir),-1.,1.)); vec3 X=normalize(cross(uSunDir,vec3(0.,1.,0.))), Y=cross(X,uSunDir); vec2 m=vec2(dot(v,X),dot(v,Y))/.0155; float w=max(fwidth(m.x),fwidth(m.y));
@@ -52,6 +52,10 @@ export class Sky {
             float d=length(m), sea=smoothstep(.36,.6,fbm(m*2.1+4.3)); c=mix(c,vec3(1.,.97,.9)*(1.15-.55*sea)*(.7+.3*sqrt(max(0.,1.-d*d))),uMoon*smoothstep(1.+w,1.-w,d)); }
           if(uCover>0.&&v.y>0.){ vec2 q=v.xz/(v.y+.09); float n=fbm(q*.8+uTime*.008)+.35*fbm(q*2.6-uTime*.014); float k=smoothstep(.38,.78,n)*smoothstep(.0,.12,v.y); // low scud, drawn over the photograph
             vec3 g=sky(normalize(vec3(v.x,.22,v.z)),6.); c=mix(c,min(c,g*1.6),uCover); /* no stars through cloud */ c=mix(c,g*mix(1.05,.42,smoothstep(.5,.95,n)),uCover*(.55+.45*k)); }
+          if(uGale>0.&&v.y>0.){ // the lid: torn cloud driven low overhead, blackest straight up, and one pale place left near the horizon where the light still gets in
+            vec2 q=v.xz/(v.y+.13), W=vec2(-.825,-.565)*uTime; vec2 b=vec2(fbm(q*.55-W*.012),fbm(q*.55+9.-W*.012))-.5; float n1=fbm(q*.85+b*1.9-W*.030), n2=fbm(q*2.3+b*3.2-W*.055), n3=fbm(q*6.1+b*4.-W*.09), n=n1*.52+n2*.31+n3*.17;
+            vec3 g=sky(normalize(vec3(v.x,.25,v.z)),6.5); float side=max(0.,dot(normalize(v.xz+1e-5),normalize(uSunDir.xz))), gap=pow(side,2.5)*smoothstep(.02,.07,v.y)*smoothstep(.34,.09,v.y+(n-.5)*.35);
+            vec3 lid=g*mix(.34,1.32,smoothstep(.32,.68,n))*mix(1.12,.42,smoothstep(.04,.62,v.y)); lid+=g*vec3(1.05,1.25,1.12)*gap*(.5+1.9*smoothstep(.40,.66,n)); c=mix(c,lid,uGale); }
           if(uSheet.w>0.&&v.y>0.){ vec2 q=v.xz/(v.y+.25); float n=fbm(q*1.7+uTime*.01)*.6+fbm(q*5.3)*.4; c+=vec3(.5,.62,1.)*uSheet.w*pow(max(0.,dot(v,normalize(uSheet.xyz))),22.)*(.15+2.2*n*n); } // a stroke that stays inside the cloud
           c*=1.+(h12(gl_FragCoord.xy)-.5)*.03; // hides 8-bit steps
           vec3 air=sky(normalize(vec3(v.x,max(v.y,0.)+.035,v.z)),5.5)*uFog.w;
@@ -97,7 +101,7 @@ export class Sky {
     U.uSkyA.value = ta ?? tb!; U.uSkyB.value = tb ?? ta!; U.uSkyMix.value = mix;
     U.uSkyRot.value.set(SUN_U[A.sky] - azU(n.az), SUN_U[B.sky] - azU(n.az));
     U.uSkyTintA.value.fromArray(A.tint); U.uSkyTintB.value.fromArray(B.tint);
-    n.deep.forEach((v, i) => (this.wc[i] = v * 1.5 + n.scat[i] * 0.7)); this.water.value.fromArray(this.wc); this.moon.value = (A.sky === "night" ? 1 - mix : 0) + (B.sky === "night" ? mix : 0); U.uFog.value.fromArray(n.fog); U.uCover.value = n.cover;
+    n.deep.forEach((v, i) => (this.wc[i] = v * 1.5 + n.scat[i] * 0.7)); this.water.value.fromArray(this.wc); this.moon.value = (A.sky === "night" ? 1 - mix : 0) + (B.sky === "night" ? mix : 0); U.uFog.value.fromArray(n.fog); U.uCover.value = n.cover; this.gale.value = n.gale; this.sun.shadow.intensity = 1 - 0.9 * Math.min(1, n.gale); /* no edges to a shadow under that much cloud */
     const e = n.el * rad, z = n.az * rad;
     U.uSunDir.value.set(Math.sin(z) * Math.cos(e), Math.sin(e), -Math.cos(z) * Math.cos(e));
     U.uSunCol.value.fromArray(n.sun).multiplyScalar(n.power);

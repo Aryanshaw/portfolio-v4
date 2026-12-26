@@ -170,16 +170,17 @@ export class Ocean {
           float c0=texture(d0,u0).a*sh*sh, c1=texture(d1,u1).a*sh*sh, px=min(fl,fs*8.);
           float bn=0., wash=0.; if(land>-6.){ bn=vn(vX*.13)*1.6+vn(vX*.6)*.3; float ph=fract(depth*.36+uTime*.13+bn); wash=smoothstep(0.,.05,ph)*exp(-ph*3.6)*smoothstep(2.9,.3,depth)*.95; /* each wave arrives sharp and leaves lace behind it */ wash=max(wash,smoothstep(.34,.04,depth)*.8)*mix(1.,.3,smoothstep(.4,3.,px)); }
           float cov=max(max(c0*1.7,c1*.6),max(wk.r,wash)), foam=0., glow=.5; vec3 fcol=vec3(0.);
-          if(max(cov,wk.a)>.02){
+          if(max(cov,wk.a)>.02||uSea>1.05){
             vec2 fw=vec2(dot(vX,uWind),dot(vX,vec2(-uWind.y,uWind.x))), pfw=vec2(dot(X1,uWind),dot(X1,vec2(-uWind.y,uWind.x))), qfw=vec2(dot(X2,uWind),dot(X2,vec2(-uWind.y,uWind.x)));
             vec3 ft=textureGrad(uFoam,fw*vec2(.022,.05)+N.xz*.01,pfw*vec2(.022,.05),qfw*vec2(.022,.05)).rgb, fm=textureGrad(uFoam,rot*vX*.11+N.xz*.02,rot*X1*.11,rot*X2*.11).rgb, ff=textureGrad(uFoam,rot*vX.yx*.37+uTime*.003,rot*X1.yx*.37,rot*X2.yx*.37).rgb; glow+=.5*fm.g;
             float air=max(wk.a,c0*.55)*(.35+.9*fm.b); body+=(uShal*.12+uScat*.8+uDeep*2.)*lit*air*.6; // air beaten into the water
             float near=smoothstep(.2,.05,px), tex=mix(ft.r*.42+fm.r*.34+ff.g*.24,ft.r*.26+fm.r*.28+ff.g*.22+ff.r*.24,near), wild=smoothstep(.95,1.2,uSea); vec2 sq=vec2(.006,.075); float streak=textureGrad(uFoam,fw*sq,pfw*sq,qfw*sq).b, torn=0.;
             cov=clamp(c0*(.42+.5*c1+.3*smoothstep(.45,.8,streak)+.85*clamp(pinch,-.45,.6))+c1*.4*gust*(.35+c0),0.,1.);
             if(wild>0.){ sq=vec2(.0085,.11); float gustn=vn(vX*.031+7.); streak=textureGrad(uFoam,(fw+vec2(0.,(vn(vX*.05)-.5)*9.+(vn(vX*.21)-.5)*2.6))*sq,pfw*sq,qfw*sq).b; /* the lines wander, and come and go in patches, or the sea looks combed */ // in a storm: solid white where it breaks, lace as it slides down the back, and at last only lines drawn out by the wind
-              float w0=texture(d0,u0+(vec2(fm.b,ft.b)-.5)*.016+(vec2(ff.g,fm.g)-.4)*.004).a*sh*sh, head=smoothstep(.62,1.02,w0+.2*clamp(pinch,-.7,.8)+.16*(crest-.7)+(fm.r-.45)*.5), lace=smoothstep(.1,.62,w0), line=smoothstep(.46,.74,streak+(ff.b-.5)*.34+(fm.g-.35)*.3)*smoothstep(.25,.7,gustn);
-              float thin=1.-(.24+.36*lace)*(.74+.38*line), web=smoothstep(thin,thin+mix(.3,.17,near),ft.r*.30+fm.r*.40+ff.r*.30)*lace, sharp=max(head*(.62+.5*smoothstep(.12,.5,ff.r+fm.g*.4)),max(web*(.45+.4*lace),line*lace*(1.-.5*lace)*.42*smoothstep(.2,.55,ff.g+.3*fm.r)));
-              torn=mix(min(sharp,1.),head*.72+lace*(.10+.2*line),smoothstep(.5,5.,px))*wild; cov*=1.-wild; glow+=head*.3; }
+              float w0=texture(d0,u0+(vec2(fm.b,ft.b)-.5)*.016+(vec2(ff.g,fm.g)-.4)*.004).a*sh*sh, head=smoothstep(.62,1.02,w0+.2*clamp(pinch,-.7,.8)+.16*(crest-.7)+(fm.r-.45)*.5), lace=max(smoothstep(.06,.5,w0),.20+.34*smoothstep(.35,.75,gustn)*smoothstep(-.1,.5,crest)), /* nowhere is it clean */ line=smoothstep(.46,.74,streak+(ff.b-.5)*.34+(fm.g-.35)*.3)*smoothstep(.25,.7,gustn);
+              float thin=1.-(.24+.36*lace)*(.74+.38*line), web=smoothstep(thin,thin+mix(.3,.17,near),ft.r*.30+fm.r*.40+ff.r*.30)*lace*mix(.72,1.,smoothstep(.1,.5,w0)), sharp=max(head*(.62+.5*smoothstep(.12,.5,ff.r+fm.g*.4)),max(web*(.45+.4*lace),line*lace*(1.-.5*lace)*.42*smoothstep(.2,.55,ff.g+.3*fm.r)));
+              { float m1=textureGrad(uFoam,(fw+vec2(0.,(vn(vX*.043+3.)-.5)*4.))*vec2(.0042,.034),pfw*vec2(.0042,.034),qfw*vec2(.0042,.034)).r, m2=textureGrad(uFoam,(fw+vec2(0.,(fm.b-.5)*1.4))*vec2(.013,.10)+.3,pfw*vec2(.013,.10),qfw*vec2(.013,.10)).r, milk=smoothstep(.24,.84,m1*.45+m2*.33+ff.b*.22)*(.35+.65*smoothstep(-.1,.7,crest)); /* the whole sea is beaten full of air, and the wind has combed it */ body=mix(body,vec3(.62,.72,.70)*(amb*.62+uSunCol*.05),milk*.42*wild); sharp=max(sharp,milk*milk*.26); }
+              torn=mix(min(sharp,1.),head*.78+lace*(.14+.3*line),smoothstep(.5,5.,px))*wild; cov*=1.-wild; glow+=head*.3; }
             cov=max(cov,max(wk.r,wash)); float hard=smoothstep(1.-cov,1.-cov+mix(.34,.22,near),tex+.05)*smoothstep(.02,.25,cov)*(.45+.55*smoothstep(.2,.75,cov)); foam=mix(max(hard,cov*cov*.25),cov*.55,smoothstep(.5,5.,px)); foam=max(foam,torn); // finer than a pixel, only its share of white is left
             vec3 Nf=normalize(N+vec3(fm.g-ff.r,.6,fm.b-ff.g)*vec3(.9,1.,.9));
             fcol=vec3(.84,.88,.9)*(uSunCol*(.05+.2*max(dot(Nf,L),0.)+.05*back)+amb*(.62+.3*foam))*(.72+.4*tex);
@@ -198,9 +199,9 @@ export class Ocean {
     this.mesh = new THREE.Mesh(disc(opts.ang, opts.step, opts.wide), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
-    this.mesh.add(spindrift(opts.n > 128 ? 2600 : 900, this.u, LENGTHS[0], LENGTHS[1], LAND), bowSpray(opts.n > 128 ? 1100 : 320, this.u), (this.prow = prow(this.u, LENGTHS[0], LENGTHS[1], opts.n <= 128)));
+    this.mesh.add((this.drift = spindrift(opts.n > 128 ? 1700 : 600, this.u, LENGTHS[0], LENGTHS[1], LAND)), bowSpray(opts.n > 128 ? 1100 : 320, this.u), (this.prow = prow(this.u, LENGTHS[0], LENGTHS[1], opts.n <= 128)));
   }
-  private reflScale: number; private prow: THREE.Object3D; private thrown = 0;
+  private reflScale: number; private prow: THREE.Object3D; private drift: THREE.Object3D; private thrown = 0;
   private rings: [number, number, number, number][] = [];
   /** A ring in the water, so many metres from crest to crest. A stone's is deeper and lasts longer than a fingertip's. */
   ring(t: number, x: number, z: number, wide: number, stone = false) { this.rings.unshift([x, z, t, stone ? -wide : wide]); this.rings.length = Math.min(8, this.rings.length); }
@@ -230,6 +231,7 @@ export class Ocean {
     u.uShip.value.set(ship.x, ship.z, ship.fx, ship.fz);
     const bx = ship.x + ship.fx * 17, bz = ship.z + ship.fz * 17, y = this.waves.height(bx, bz, t), rise = dt > 1e-3 ? clamp((y - this.bowY) / dt, -4, 4) : 0, now = Math.floor(t * 30), k = clamp(ship.speed / 13, 0, 1.5);
     this.bowY = y; this.slam = damp(this.slam, clamp(0.3 + rise * 0.55, 0, 1.7), 9, dt); // she throws most when the sea comes up to meet her
+    this.drift.visible = this.waves.sea.value > 0.62; // below that nothing is torn off, and asking costs as much as drawing
     const throw_ = clamp(smooth(ship.speed, 15, 34) * (0.5 + 0.24 * clamp((ship.dip ?? 0) + 0.4, 0, 3) + 0.25 * clamp(rise * 0.3, 0, 1)) + (ship.slam ?? 0) * (0.25 + 0.75 * smooth(ship.speed, 6, 20)), 0, 1.5); this.thrown = throw_ > 0.03 ? 2.2 : this.thrown - dt; this.prow.visible = this.thrown > 0; // by speed, and by how much sea there is in front of her
     if (now < this.slot || now - this.slot > 64) this.slot = now - 1;
     if (now > this.slot) { const D = this.bow.image.data as Float32Array; for (; this.slot < now; ) { this.slot++; const o = (this.slot % 64) * 4; D[o] = bx; D[o + 1] = y; D[o + 2] = bz; D[o + 3] = k * k * this.slam * (1 - 0.75 * throw_); D[o + 256] = ship.fx; D[o + 257] = ship.fz; D[o + 258] = ship.speed; D[o + 259] = throw_; } this.bow.needsUpdate = true; }

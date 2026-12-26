@@ -53,7 +53,7 @@ export class Squall {
     const v = new THREE.CylinderGeometry(88, 88, 96, 40, 1, true); v.translate(0, 34, 0);
     this.veil = new THREE.Mesh(v, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, side: THREE.BackSide, uniforms: { ...U, k: { value: 0 } }, vertexShader: "varying vec3 vP; varying vec2 q; void main(){ q=uv; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }",
       fragmentShader: `uniform float uTime,k; varying vec3 vP; varying vec2 q; ${NOISE}${SKY}${FOG} void main(){ float u=q.x*32., h=vP.y, t=uTime; vec2 p=vec2(u-h*.026,h*.012); float veil=smoothstep(80.,30.,h)*smoothstep(.5,9.,h), thread=.5; if(veil>0.) veil*=smoothstep(.34,.80,fbm(vec2(p.x*.6+t*.05,p.y*.9+t*.03))); if(veil>0.){ thread=fbm(vec2(p.x*13.,h*.05+t*1.5))*.5+fbm(vec2(p.x*41.,h*.09+t*2.4))*.5; veil*=.74+.26*smoothstep(.25,.80,thread); }
-          float drift=0.; if(h<15.) drift=smoothstep(.46,.78,fbm(vec2(u*2.-t*.42,h*.16+.2*sin(u*3.+t))) *.65+fbm(vec2(u*7.-t*1.1,h*.5))*.35)*exp(-max(h,0.)*.27)*smoothstep(-1.5,1.5,h); float a=(veil*.34+drift*.6)*k; if(a<.003) discard; vec3 c=airColor(normalize(vP-cameraPosition)); gl_FragColor=vec4(mix(c*(.86+.16*thread),sky(vec3(0.,1.,0.),7.)*.9,clamp(drift*1.5,0.,1.)),a); }` }));
+          float drift=0.; if(h<34.) drift=smoothstep(.36,.80,fbm(vec2(u*.55-t*.30,h*.055+.25*sin(u*.9+t*.4)))*.55+fbm(vec2(u*1.9-t*.95,h*.17))*.30+fbm(vec2(u*6.-t*2.1,h*.42))*.15)*exp(-max(h,0.)*.085)*smoothstep(-9.,1.5,h); float a=(veil*.40+drift*.8)*k; if(a<.003) discard; vec3 c=airColor(normalize(vP-cameraPosition)); gl_FragColor=vec4(mix(c*(.86+.16*thread),sky(vec3(0.,1.,0.),7.)*.9,clamp(drift*1.5,0.,1.)),a); }` }));
     this.veil.frustumCulled = false; this.veil.renderOrder = 5; this.veil.visible = false; this.root.add(this.veil);
     // one stroke of lightning, with its branches; turned and mirrored so it is never the same twice running
     const P: number[] = [], K: number[] = [], h = (i: number) => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s) - 0.5; }; let id = 0;
@@ -99,7 +99,7 @@ export class Squall {
       omen.sheet.set(Math.sin(y), 0.24, Math.cos(y), 0); this.way.set(Math.sin(y) * D, 78, Math.cos(y) * D).normalize(); omen.bolt.set(this.way.x, this.way.y, this.way.z, 0); if (this.storm > 0.1) thunder?.(near * this.storm);
     }
     const s = t - this.lit, up = Math.min(1, s / 0.03), fall = up * Math.exp(-s * (this.kind === 2 ? 6.5 : 5)), on = calm || s > 1.4 ? 0 : fall * this.storm; // it dies away without flickering
-    if (this.storm > 0.05 && !calm) U.uFlash.value = on * [0.16, 0.28, 0.5][this.kind]; omen.sheet.w = on * [2.3, 1.1, 0.8][this.kind]; omen.bolt.w = this.kind === 2 ? on * (0.5 + 0.5 * this.power) : 0;
+    if (this.storm > 0.05 && !calm) U.uFlash.value = on * [0.14, 0.22, 0.34][this.kind]; omen.sheet.w = on * [2.3, 1.1, 0.8][this.kind]; omen.bolt.w = this.kind === 2 ? on * (0.5 + 0.5 * this.power) : 0;
     this.boltK.value = calm || this.kind === 0 ? 0 : clamp(up * Math.exp(-s * 8), 0, 1) * this.storm; this.bolt.visible = this.boltK.value > 0.01;
   }
   /** The foot of the spout nearest a place. */
@@ -121,9 +121,9 @@ function downfall(n: number, fell: THREE.Vector3[], rush: THREE.IUniform, k: THR
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uNoise: U.uNoise, uFlash: U.uFlash, fell: { value: fell }, rush, k },
     vertexShader: `attribute vec4 r; uniform float uTime,k,uFlash; uniform vec3 fell[3],rush; varying float a,v; ${NOISE}
       void main(){ const vec3 B=vec3(${BOX.map((x) => x.toFixed(1)).join()}); int c=int(r.w*2.999); vec3 p=mod(r.xyz*B+fell[c]-cameraPosition,B)-B*.5, w=p+cameraPosition; float sheet=smoothstep(.34,.66,fbm(w.xz*.045-fell[1].xz*.04)), d=length(p);
-        a=(.10+.9*sheet)*k*smoothstep(.7,2.6,d)*smoothstep(24.,12.,length(p.xz))*smoothstep(13.,9.,abs(p.y)); v=position.y; vec3 e=p-rush*(.019+.012*fract(r.w*7.)); vec4 P=viewMatrix*vec4(w,1.), E=viewMatrix*vec4(e+cameraPosition,1.);
+        a=(.10+.9*sheet)*k*smoothstep(.7,2.6,d)*smoothstep(24.,12.,length(p.xz))*smoothstep(13.,9.,abs(p.y)); v=position.y; vec3 e=p-rush*(.028+.020*fract(r.w*7.)); vec4 P=viewMatrix*vec4(w,1.), E=viewMatrix*vec4(e+cameraPosition,1.);
         gl_Position=vec4(2.,2.,2.,1.); if(a<.01||P.z>-.35||E.z>-.35) return; vec4 A=projectionMatrix*P, C=projectionMatrix*E; float asp=projectionMatrix[1][1]/projectionMatrix[0][0]; vec2 l=(C.xy/C.w-A.xy/A.w)*vec2(asp,1.); float L=max(length(l),1e-4); l/=L; vec4 X=mix(A,C,position.y+.5);
         X.xy+=vec2(-l.y/asp,l.x)*position.x*(.0028+.026/d)*X.w; a*=min(1.,.05/L+.35)*(1.+2.2*uFlash); gl_Position=X; }`,
-    fragmentShader: "varying float a,v; void main(){ gl_FragColor=vec4(vec3(.62,.72,.78)*a*.30*smoothstep(.5,.0,abs(v)),1.); }" });
+    fragmentShader: "varying float a,v; void main(){ gl_FragColor=vec4(vec3(.62,.72,.78)*a*.40*smoothstep(.5,.0,abs(v)),1.); }" });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = 9; return me;
 }

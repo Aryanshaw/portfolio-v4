@@ -159,7 +159,7 @@ export class Ship {
     { const dip = at(17, 0) - (this.y + 17 * Math.sin(this.pitch)), v = dt > 1e-4 ? (dip - this.dip) / dt : 0; this.dip = dip; this.slam = Math.max(0, this.slam - dt * (0.5 + this.slam * 1.6)); // she comes down off a crest: the sea stops her bow, takes some of her way, and throws itself over it
       if (v > 2.6 && dip > 0.5 && this.slam < 0.25 && !this.still) { const k = clamp((v - 2.2) / 5, 0.15, 1); this.slam = k; this.vp += 0.05 * k; this.vy += 0.55 * k; this.speed *= 1 - 0.05 * k; } }
     const heel = -this.rudder * 0.09 * clamp(this.speed / 12, 0, 1.3 + 0.8 * run) - 0.035;
-    this.vr += ((Math.atan2(port - star, 10) * 0.55 * (1 - 0.3 * run) + heel - this.roll) * 2.4 - this.vr * 1.5) * dt; this.roll += this.vr * dt;
+    this.vr += ((Math.atan2(port - star, 10) * (0.55 + (this.still ? 0 : 0.5) * waves.gale.value) * (1 - 0.3 * run) + heel - this.roll) * 2.4 - this.vr * 1.5) * dt; this.roll += this.vr * dt;
     p.y = this.y - 1.75; // the scan's keel depth leaves her riding high
     this.root.rotation.set(0, -this.heading, 0);
     this.body.rotation.set(this.pitch, 0, this.roll);

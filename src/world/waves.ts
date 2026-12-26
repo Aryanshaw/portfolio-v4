@@ -99,16 +99,16 @@ export class Waves {
       }`, { s0: { value: null }, s1: { value: null }, sub: { value: 2 }, horiz: { value: true }, two: { value: true } });
     this.mOut = pass(`
       layout(location=0) out vec4 a; layout(location=1) out vec4 b;
-      uniform sampler2D s0, s1, prev; uniform int c; uniform float dt, sea, LA, cut, wide; uniform vec2 drift; const int N=${n};
+      uniform sampler2D s0, s1, prev; uniform int c; uniform float dt, sea, LA, cut, wide, gale; uniform vec2 drift; const int N=${n};
       void main(){
         ivec2 p=ivec2(gl_FragCoord.xy), q=ivec2(p.x+c*N,p.y);
         vec4 d=texelFetch(s0,q,0)*sea, g=texelFetch(s1,q,0)*sea; // dx dz dy dxz | dyx dyz dxx dzz
         float j=(1.+LA*g.z)*(1.+LA*g.w)-LA*LA*d.w*d.w, born=smoothstep(cut,cut-wide,j);
         // what broke a moment ago slides down the wind, spreads and thins
         vec2 u=(vec2(p)+.5)/float(N)-drift, e=vec2(1./float(N),0.); float f=textureLod(prev,u,0.).a, r=.25*(textureLod(prev,u+e,0.).a+textureLod(prev,u-e,0.).a+textureLod(prev,u+e.yx,0.).a+textureLod(prev,u-e.yx,0.).a);
-        f=mix(f,r,min(1.,dt*1.6))*exp(-dt*(c==0?.2:.55)); f=max(f-dt*.012,born);
+        f=mix(f,r,min(1.,dt*1.6))*exp(-dt*(c==0?mix(.2,.11,gale):.55)); f=max(f-dt*.012,born);
         a=vec4(LA*d.x,d.z,LA*d.y,f); b=vec4(g.xy,LA*g.zw);
-      }`, { s0: { value: null }, s1: { value: null }, prev: { value: null }, c: { value: 0 }, dt: { value: 0 }, sea: { value: 1 }, LA: { value: 1 }, cut: { value: 0 }, wide: { value: 0.1 }, drift: { value: new THREE.Vector2() } });
+      }`, { s0: { value: null }, s1: { value: null }, prev: { value: null }, c: { value: 0 }, dt: { value: 0 }, sea: { value: 1 }, LA: { value: 1 }, cut: { value: 0 }, gale: { value: 0 }, wide: { value: 0.1 }, drift: { value: new THREE.Vector2() } });
     this.expose();
   }
 
@@ -118,8 +118,8 @@ export class Waves {
     const data = new Float32Array(n * 3 * n * 4);
     // two seas at once: what this wind has raised, and an older swell from further round
     const sys = [{ wp: 1.12, a: 0.021, dir: DIR, p: 3.3, s: 9 }, { wp: 0.76, a: 0.0011, dir: DIR - 0.62, p: 5, s: 26 }];
-    // a cyclone's own sea: 180 m from crest to crest, eleven seconds apart. Steep enough to break, never steeper than water can stand
-    const cyclone = (k: number, th: number) => { const w = Math.sqrt(G * k), wp = 0.585, sg = w <= wp ? 0.07 : 0.09, S = ((0.0064 * G * G) / w ** 5) * Math.exp(-1.25 * (wp / w) ** 4) * Math.pow(3.3, Math.exp(-((w - wp) ** 2) / (2 * sg * sg * wp * wp))) * (1 - smooth(w, 0.95, 1.3)), e = 9; return (S * (0.5 * Math.sqrt(e / Math.PI) * Math.pow(Math.max(0, 0.5 + 0.5 * Math.cos(th - DIR - 0.12)), e)) * G) / (2 * w) / k; };
+    // a cyclone's own sea: hills of it, 150 m from crest to crest and ten seconds apart, about as steep as water can stand
+    const cyclone = (k: number, th: number) => { const w = Math.sqrt(G * k), wp = 0.64, sg = w <= wp ? 0.07 : 0.09, S = ((0.027 * G * G) / w ** 5) * Math.exp(-1.25 * (wp / w) ** 4) * Math.pow(3.3, Math.exp(-((w - wp) ** 2) / (2 * sg * sg * wp * wp))) * (1 - smooth(w, 0.95, 1.3)), e = 9; return (S * (0.5 * Math.sqrt(e / Math.PI) * Math.pow(Math.max(0, 0.5 + 0.5 * Math.cos(th - DIR - 0.12)), e)) * G) / (2 * w) / k; };
     const density = (k: number, th: number) => {
       const w = Math.sqrt(G * k); let P = 0;
       for (const o of sys) {
@@ -190,7 +190,7 @@ export class Waves {
     }
     const prev = this.flip;
     this.flip ^= 1;
-    const sea = this.sea.value, g = gains(sea), LA = chop(sea), z = breaks(sea);
+    const sea = this.sea.value, g = gains(sea), LA = chop(sea), z = breaks(sea) * (1 - 0.22 * this.gale.value); this.mOut.uniforms.gale.value = this.gale.value;
     for (let c = 0; c < 3; c++) {
       const u = this.mOut.uniforms, dev = LA * g[c] * Math.sqrt(c ? this.stat[c].s : this.swell.s), v = (0.35 * dt) / LENGTHS[c];
       u.sea.value = g[c]; u.LA.value = LA; u.cut.value = 1 - z * dev; u.wide.value = Math.max(1e-4, dev * 0.8); u.drift.value.set(WIND[0] * v, WIND[1] * v);
