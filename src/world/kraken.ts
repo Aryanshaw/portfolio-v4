@@ -12,10 +12,10 @@ const J = 30, LONG = 50, FAT = 1.3, STEP = LONG / (J - 1), thick = (l: number) =
 type Pose = "sunk" | "trail" | "tower" | "over" | "cock" | "slam" | "flinch";
 /** Where an arm comes up, in the ship's own metres (ahead, to starboard), when, and what it is for. */
 const PLAN: { f: number; r: number; at: number; tall: number; square?: boolean; do: [number, Pose][] }[] = [
-  { f: 13, r: 47, at: 0.2, tall: 1, square: true, do: [[0, "tower"], [5.7, "cock"], [7.1, "slam"], [9.4, "tower"]] },
-  { f: -16, r: -9.5, at: 0.9, tall: 0.86, do: [[0, "tower"], [3.0, "over"], [15.5, "tower"]] },
+  { f: 13, r: 52, at: 0.2, tall: 1, square: true, do: [[0, "tower"], [5.7, "cock"], [7.1, "slam"], [9.4, "tower"]] },
+  { f: -17, r: -10.5, at: 0.9, tall: 0.86, square: true, do: [[0, "tower"], [3.0, "over"], [15.5, "tower"]] },
   { f: 33, r: 19, at: 1.7, tall: 1, do: [[0, "tower"]] },
-  { f: 38, r: 45, at: 1.4, tall: 0.97, square: true, do: [[0, "tower"], [12.9, "cock"], [14.2, "slam"], [16.4, "tower"]] },
+  { f: 40, r: 48, at: 1.4, tall: 0.97, square: true, do: [[0, "tower"], [12.9, "cock"], [14.2, "slam"], [16.4, "tower"]] },
   { f: 20, r: -22, at: 2.4, tall: 1, do: [[0, "tower"]] },
   { f: 66, r: 27, at: 2.7, tall: 0.84, do: [[0, "tower"]] },
   { f: 58, r: -22, at: 3.1, tall: 0.8, do: [[0, "tower"]] },
@@ -29,7 +29,7 @@ const Q = new THREE.Quaternion(), QX = new THREE.Quaternion(), A = new V3(), B =
  */
 export class Kraken {
   g = new THREE.Group(); head = new THREE.Group(); /** Where the eye is, and how far out of the water, 0 to 1. */ eye = new V3(); seen = 0;
-  arms: Arm[] = []; hits = 0; private data!: Float32Array; private tex!: THREE.DataTexture; private mesh?: THREE.InstancedMesh; private T = -1; private o = new V3(); private f = new V3(); private leaving = -1; private hy = -20;
+  arms: Arm[] = []; hits = 0; private data!: Float32Array; private tex!: THREE.DataTexture; private mesh?: THREE.InstancedMesh; private T = -1; private o = new V3(); private f = new V3(); private leaving = -1; private hy = -20; private moan = false;
   constructor(private low: boolean, private hunt: Hunt, private air: Burst) { this.g.visible = false; this.head.visible = false; }
 
   async load() {
@@ -55,9 +55,9 @@ export class Kraken {
   begin(ship: Ship, tall: boolean) { this.tall = tall; const p = ship.root.position; this.T = 0; this.leaving = -1; this.hits = 0; this.o.set(p.x, 0, p.z); this.f.set(ship.fx, 0, ship.fz); this.place(); this.arms.forEach((a) => { a.y = a.yTo = -70; a.pose = "sunk"; a.since = 0; a.hit = 0; a.up = false; a.ka.fill(0); a.kb.fill(0); }); this.g.visible = true; }
   /** They have hold of her, so where she turns, they turn; and a blow falls square to her side, and just short of it. */
   private tall = false;
-  private place() { const s = this.f, n = this.tall; this.arms.forEach((a, i) => { const w = PLAN[i], r = n ? Math.sign(w.r) * Math.min(Math.abs(w.r), w.square ? 37 : 16) : w.r, f = n && i !== 1 ? w.f + 24 : w.f; a.base.set(s.x * f - s.z * r, 0, s.z * f + s.x * r); a.az = w.square ? Math.atan2(s.z * w.r, -s.x * w.r) : Math.atan2(-a.base.x, -a.base.z); }); }
+  private place() { const s = this.f, n = this.tall; for (let i = 0; i < this.arms.length; i++) { const a = this.arms[i], w = PLAN[i], r = n ? Math.sign(w.r) * Math.min(Math.abs(w.r), w.square ? 44 : 16) : w.r, f = n && i !== 1 ? w.f + 24 : w.f; a.base.set(s.x * f - s.z * r, 0, s.z * f + s.x * r); a.az = w.square ? Math.atan2(s.z * w.r, -s.x * w.r) : Math.atan2(-a.base.x, -a.base.z); } }
   /** It has had enough. */
-  leave() { if (this.leaving < 0 && this.T >= 0) this.leaving = this.T; }
+  leave() { if (this.leaving < 0 && this.T >= 0) { this.leaving = this.T; this.moan = true; } }
   end() { this.T = -1; this.g.visible = this.head.visible = false; this.seen = 0; }
   get on() { return this.T >= 0; } /** It has let go. */ get free() { return this.leaving >= 0; } get gone() { return this.leaving >= 0 && this.T - this.leaving > 3.4; }
 
@@ -87,11 +87,12 @@ export class Kraken {
   }
 
   update(t: number, dt: number, ship: Ship, waves: Waves, foam: (x: number, z: number, r: number, k: number) => void, calm: boolean, cry: (w: string, k: number) => void) {
-    if (this.T < 0 || !this.mesh) return; this.T += dt; const T = this.T, p = ship.root.position, slow = calm ? 0.45 : 1; this.g.position.copy(this.o); this.seen = 0; { const e = 1 - Math.exp(-1.2 * dt); this.f.x += (ship.fx - this.f.x) * e; this.f.z += (ship.fz - this.f.z) * e; this.f.normalize(); this.place(); }
-    const L = this.leaving, off = L >= 0 ? T - L : -1;
-    this.arms.forEach((a, i) => {
+    if (this.T < 0 || !this.mesh) return; this.T += dt; if (this.T >= 0.9 && this.T - dt < 0.9) cry("kraken", 0.85); const T = this.T, p = ship.root.position, slow = calm ? 0.45 : 1; { const e = 1 - Math.exp(-0.8 * dt); this.o.x += (p.x - this.o.x) * (this.leaving < 0 ? e : 0); this.o.z += (p.z - this.o.z) * (this.leaving < 0 ? e : 0); } this.g.position.copy(this.o); this.seen = 0; { const e = 1 - Math.exp(-1.2 * dt); this.f.x += (ship.fx - this.f.x) * e; this.f.z += (ship.fz - this.f.z) * e; this.f.normalize(); this.place(); }
+    if (this.moan) { this.moan = false; cry("kraken", 0.7); } const L = this.leaving, off = L >= 0 ? T - L : -1;
+    for (let i = 0; i < this.arms.length; i++) {
+      const a = this.arms[i];
       const w = PLAN[i]; a.since += dt;
-      if (!a.hit) { if (off >= 0) { if (off > i * 0.14) { a.yTo = -66; a.rise = 0.8; this.to(a, "tower"); } } else if (T > w.at) { a.yTo = -LONG * (1 - w.tall * 0.70); a.rise = 1.5; let now: Pose = "tower"; for (const [s, q] of w.do) if (T > w.at * 0 + s && T > w.at) now = q; if (calm && (now === "slam" || now === "cock")) now = "tower"; this.to(a, now); } }
+      if (!a.hit) { if (off >= 0) { if (off > i * 0.14) { a.yTo = -66; a.rise = 0.8; this.to(a, "tower"); } } else if (T > w.at) { a.yTo = -LONG * (1 - w.tall * 0.70); a.rise = 1.5; let now: Pose = "tower"; for (let n = 0; n < w.do.length; n++) if (T > w.do[n][0]) now = w.do[n][1]; if (calm && (now === "slam" || now === "cock")) now = "tower"; this.to(a, now); } }
       a.y = damp(a.y, a.yTo, a.rise * slow, dt); const lash = a.pose === "slam" ? 9 : a.pose === "flinch" ? 6 : a.pose === "over" ? 1.5 : 2.4;
       for (let j = 0; j < J; j++) { this.want(a, j * STEP, t, slow, this.k2); const e = 1 - Math.exp(-(lash * (1.25 - 0.75 * (j / J))) * slow * dt); a.ka[j] += (this.k2[0] - a.ka[j]) * e; a.kb[j] += (this.k2[1] - a.kb[j]) * e; }
       // laid out from the root: its pale side is turned to her
@@ -105,10 +106,10 @@ export class Kraken {
       // the blow: along her side, never across her
       if (a.pose === "slam" && a.since > 0.92 && !a.blown) { const c = a.p[J - 9]; { a.blown = true; for (let n = 0; n < (this.low ? 4 : 8); n++) { const j = 13 + n * 2, e = a.p[Math.min(J - 1, j)]; this.air.column(t + n * 0.03, this.o.x + e.x, sea, this.o.z + e.z, 36 - n * 2.6, 9, 13); foam(this.o.x + e.x, this.o.z + e.z, 7, 1); } const side = Math.sign((this.o.x + c.x - p.x) * -ship.fz + (this.o.z + c.z - p.z) * ship.fx) || 1; if (!calm) ship.kick(-side * 5.5); this.hunt.knock(calm ? 0 : 0.9); this.hunt.wave(t, this.o.x + c.x, this.o.z + c.z, 9, 5); cry("crash", 1); } }
       const d = this.data, r0 = i * 2 * J * 4, r1 = r0 + J * 4; for (let j = 0; j < J; j++) { const c = a.p[j], e = a.q[j], o = j * 4; d[r0 + o] = c.x; d[r0 + o + 1] = c.y; d[r0 + o + 2] = c.z; d[r0 + o + 3] = FAT; d[r1 + o] = e.x; d[r1 + o + 1] = e.y; d[r1 + o + 2] = e.z; d[r1 + o + 3] = e.w; }
-    });
+    }
     this.tex.needsUpdate = true;
     // for a moment, in a trough, the thing itself
     const up = smooth(T, 8.8, 10.6) * (1 - smooth(T, 12.6, 14)) * (off >= 0 ? Math.max(0, 1 - off) : 1); this.head.visible = up > 0.01;
-    if (this.head.visible) { const l = this.tall ? 44 : 26, r = this.tall ? 31 : 38, x = this.o.x + this.f.x * l - this.f.z * r, z = this.o.z + this.f.z * l + this.f.x * r; this.hy = waves.height(x, z, t); this.head.position.set(x, this.hy - 11 + 11.4 * up + 0.4 * Math.sin(T * 0.9), z); this.head.rotation.y = Math.atan2(-(p.z - this.f.z * 45 - z), p.x - this.f.x * 45 - x) + 0.28; this.eye.copy(this.head.position).setY(this.hy + 2.5); this.seen = up; foam(x, z, 12, 0.8 * up); }
+    if (this.head.visible) { const l = this.tall ? 44 : 26, r = this.tall ? 31 : 38, x = this.o.x + this.f.x * l - this.f.z * r, z = this.o.z + this.f.z * l + this.f.x * r; this.hy = waves.height(x, z, t); this.head.position.set(x, this.hy - 11 + 12.7 * up + 0.4 * Math.sin(T * 0.9), z); this.head.rotation.y = Math.atan2(-(p.z - this.f.z * 45 - z), p.x - this.f.x * 45 - x) + 0.28; this.eye.copy(this.head.position).setY(this.hy + 2.5); this.seen = up; foam(x, z, 12, 0.8 * up); }
   }
 }

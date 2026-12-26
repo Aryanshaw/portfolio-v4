@@ -8,6 +8,10 @@ const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - 
 /** A single great wave. Where it started and when (world time), how far it is from its foot to its crest, and how high it stood there. It runs out from that place as a ring, at about 24 metres a second, and sinks as it goes. */
 export type Swell = { x: number; z: number; r: number; h: number; t: number };
 
+/** The kraken holds her this long, unless it is hurt enough to let go sooner. */
+export const LET = 17;
+/** Lightning where it does the most good, by part: when, and how bright. Over the squall itself there is more, whenever it likes. */
+const BOLTS: Partial<Record<Act, number[]>> = { raiders: [2.6, 0.7, 8.8, 0.85, 15.2, 0.7], giant: [1.5, 0.8, 3.7, 1, 6.3, 0.75, 9.1, 1, 12.2, 0.7, 16.8, 1], escape: [3.4, 0.9, 9.2, 0.7] };
 /** How long each part may last, in seconds. The kraken can be driven off sooner; nothing lasts longer. */
 const LAST: Record<Act, number> = { none: 0, gathering: 11, kraken: 21, raiders: 20, giant: 19, escape: 19, clear: 12 };
 const NEXT: Record<Act, Act> = { none: "gathering", gathering: "kraken", kraken: "raiders", raiders: "giant", giant: "escape", escape: "clear", clear: "none" };
@@ -30,8 +34,15 @@ export class Hunt {
   get k() { return LAST[this.act] ? clamp(this.T / LAST[this.act], 0, 1) : 0; }
   /** The storm as she feels it: the real one, or the one that has come after her; and none at all once she is through. */
   storm(raw: number) { return Math.max(raw, this.hold) * (1 - this.hush); }
+  /** How far the weather has gone from round her because she is through it, 0 to 1. */
+  get quiet() { return this.hush; }
+  /** Less motion, for people who asked. */ calm = false;
+  /** How bright the sky is with it: struck twice, the second dying slowly. */
+  flash() { const b = BOLTS[this.act]; let k = 0; if (b && !this.calm) for (let i = 0; i < b.length; i += 2) { const s = this.T - b[i]; if (s > 0 && s < 1.6) k = Math.max(k, b[i + 1] * Math.max(Math.min(1, s / 0.035) * Math.exp(-s * 7), s > 0.17 ? 0.85 * Math.exp(-(s - 0.17) * 3.4) : 0)); } return k * 1.25; }
+  /** One has just struck. */
+  struck(dt: number) { const b = BOLTS[this.act]; if (b) for (let i = 0; i < b.length; i += 2) if (this.T >= b[i] && this.T - dt < b[i]) return true; return false; }
   /** Something has struck hard: 1 is as hard as anything does. */
-  knock(k: number) { this.shake = Math.min(1, this.shake + k); }
+  knock(k: number) { if (!this.calm) this.shake = Math.min(1, this.shake + k); }
   wave(t: number, x: number, z: number, r: number, h: number) { if (this.swell.length > 5) this.swell.shift(); this.swell.push({ x, z, r, h, t }); }
   to(a: Act) { const was = this.act; this.act = a; this.T = 0; this.done = false; if (a === "escape") { this.gone = this.run = 0; this.way = this.out; } if (a === "clear" || a === "none") this.way = null; this.onAct?.(a, was); }
 

@@ -64,15 +64,15 @@ export class Raiders {
   }
 
   update(t: number, dt: number, ship: Ship, waves: Waves, calm: boolean, cry: (w: string, k: number) => void, first: number) {
-    if (this.T < 0) return; this.T += dt; const T = this.T, p = ship.root.position; let shown = 0;
-    this.ships.forEach((s, i) => {
-      const l = LINE[i], come = smooth(T, l.at, 11 + l.at), fx = Math.sin(s.h), fz = -Math.cos(s.h); let hidden = false;
+    if (this.T < 0) return; this.T += dt; if (this.T >= 1.2 && this.T - dt < 1.2) cry("horn", 0.8); const T = this.T, p = ship.root.position; let shown = 0;
+    for (let i = 0; i < this.ships.length; i++) {
+      const s = this.ships[i], l = LINE[i], come = smooth(T, l.at, 11 + l.at), fx = Math.sin(s.h), fz = -Math.cos(s.h); let hidden = false;
       if (s.lost < 0) { // racing her: it steers for its place in the line, and gets there a little late
         const f = l.f0 + (l.f1 - l.f0) * come + (this.wide < 1 ? 45 * come : 0) + 7 * Math.sin(T * 0.45 + i * 2), r = (l.r0 + (l.r1 - l.r0) * come) * this.wide + 5 * Math.sin(T * 0.31 + i), X = p.x + ship.fx * f - ship.fz * r, Z = p.z + ship.fz * f + ship.fx * r, dx = X - s.p.x, dz = Z - s.p.z, ahead = dx * ship.fx + dz * ship.fz, across = -dx * ship.fz + dz * ship.fx;
         s.v = damp(s.v, clamp(ship.speed + ahead * 0.5, 3, 56), 1.1, dt); s.h += turn(s.h, ship.heading + clamp(across * 0.028, -0.5, 0.5)) * (1 - Math.exp(-1.5 * dt)); s.load -= dt; if (s.load < 0 && T > first) { s.load = 3.0 + 1.6 * this.dice(); this.fire(s, t, ship, waves, cry, calm); }
-      } else { s.lost += dt; s.v = damp(s.v, s.hp <= 0 ? 2.5 : ship.speed * 0.45 + 4, 0.7, dt); s.h += Math.sign(l.r0) * 0.17 * smooth(s.lost, 0, 2) * (s.hp <= 0 ? 0.5 : 1) * dt; if (Math.hypot(s.p.x - p.x, s.p.z - p.z) > 430) hidden = true; }
+      } else { const dx = s.p.x - p.x, dz = s.p.z - p.z, far = Math.hypot(dx, dz); s.lost += dt; s.v = damp(s.v, s.hp <= 0 ? 2.5 : 15, 0.7, dt); s.h += clamp(turn(s.h, Math.atan2(dx, -dz)), -1, 1) * 0.30 * smooth(s.lost, 0, 2) * (s.hp <= 0 ? 0.3 : 1) * dt; if (far > 430 || s.lost > 34) hidden = true; } // it has seen what is behind her, and wants none of it
       if (s.mast) s.mast = Math.sign(s.mast) * Math.min(1.75, Math.abs(s.mast) + (0.05 + Math.abs(Math.sin(s.mast)) * 1.5) * dt * 1.2);
-      s.p.x += fx * s.v * dt; s.p.z += fz * s.v * dt; const at = (f: number, r: number) => waves.height(s.p.x + fx * f - fz * r, s.p.z + fz * f + fx * r, t), bow = at(11, 0), stern = at(-11, 0), port = at(0, -4), star = at(0, 4), Y = (bow + stern + port + star) / 4; s.y = damp(s.y, Y, 5, dt); s.pitch = damp(s.pitch, Math.atan2(bow - stern, 22) * 0.95, 3.5, dt); s.vr += ((Math.atan2(port - star, 8) * 0.6 - 0.10 * Math.sin(ship.heading - s.h) - 0.09 + (s.hp <= 0 ? Math.sign(s.mast) * -0.30 : 0) - s.roll) * 3 - s.vr * 1.5) * dt; s.roll += s.vr * dt; s.p.y = s.y - 0.5 - (s.hp <= 0 ? 2.2 * smooth(s.lost, 1, 12) : 0);
+      s.p.x += fx * s.v * dt; s.p.z += fz * s.v * dt; const bow = waves.height(s.p.x + fx * 11, s.p.z + fz * 11, t), stern = waves.height(s.p.x - fx * 11, s.p.z - fz * 11, t), port = waves.height(s.p.x + fz * 4, s.p.z - fx * 4, t), star = waves.height(s.p.x - fz * 4, s.p.z + fx * 4, t), Y = (bow + stern + port + star) / 4; s.y = damp(s.y, Y, 5, dt); s.pitch = damp(s.pitch, Math.atan2(bow - stern, 22) * 0.95, 3.5, dt); s.vr += ((Math.atan2(port - star, 8) * 0.6 - 0.10 * Math.sin(ship.heading - s.h) - 0.09 + (s.hp <= 0 ? Math.sign(s.mast) * -0.30 : 0) - s.roll) * 3 - s.vr * 1.5) * dt; s.roll += s.vr * dt; s.p.y = s.y - 0.5 - (s.hp <= 0 ? 2.2 * smooth(s.lost, 1, 12) + 30 * smooth(s.lost, 13, 32) : 0) - (s.lost > 28 ? 40 * smooth(s.lost, 28, 34) : 0);
       let roll = s.roll, pitch = s.pitch; if (s.caught >= 0 && this.over) { // it was lying over the thing's shoulder
         s.caught += dt; const c = s.caught; A.set(46, 79, 12).applyMatrix4(this.over.matrixWorld); const slip = Math.max(0, c - 6.4), k = smooth(A.y, -6, 3); if (c < 0.05) { s.p.x = A.x; s.p.z = A.z; } if (slip <= 0) { s.p.x += (A.x - s.p.x) * Math.min(1, dt * 3); s.p.z += (A.z - s.p.z) * Math.min(1, dt * 3); s.p.y = Math.max(s.p.y, A.y); s.wake = s.p.y; roll += k * (0.75 * smooth(c, 1.5, 5.5)); pitch += k * 0.35 * smooth(c, 1, 5); } else { B.set(1, 0, 0.5).transformDirection(this.over.matrixWorld); s.p.x += B.x * dt * (8 + slip * 6); s.p.z += B.z * dt * (8 + slip * 6); const y = s.wake + 3 * slip - 4.9 * slip * slip; roll += 0.75 + slip * 0.65; pitch += 0.35 + slip * 0.2; if (y < s.y - 3 && s.wake > -500) { this.air.column(t, s.p.x, s.y, s.p.z, 26, 17, 26); cry("crash", 0.7); s.wake = -999; } s.p.y = y; if (s.wake < -500) { s.p.y = -80; hidden = true; } } s.vr = 0; }
       s.k = hidden ? 0 : Math.min(1, s.k + dt * 2); if (!hidden) shown++;
@@ -80,12 +80,13 @@ export class Raiders {
       // a lantern at the stern and one at the masthead: all you see of them at first
       A.set(-10.4, 7.0, 0).applyMatrix4(M); const far = hidden ? 0 : 1; this.air.lamp(i * 2, t, A.x, A.y, A.z, 9, far * (0.95 + 0.05 * Math.sin(t * 5 + i))); A.set(3.4, 6.1, 1.6).applyMatrix4(M); this.air.lamp(i * 2 + 1, t, A.x, A.y, A.z, 6, far * 0.6);
       if (!hidden) { s.owed += dt * (9 + s.v * 0.7 + 46 * s.burn); while (s.owed > 1) { s.owed -= 1; const h = this.dice(); if (s.burn && h < 46 * s.burn / (9 + s.v * 0.7 + 46 * s.burn)) { A.set((this.dice() - 0.5) * 9, 3.9 + 1.4 * this.dice(), (this.dice() - 0.5) * 3).applyMatrix4(M); this.air.emit(t, A.x, A.y, A.z, fx * s.v * 1.3, 3.4, fz * s.v * 1.3, 2.2 + 2.6 * this.dice(), FIRE, 0.45 + 0.5 * this.dice(), 0); if (this.dice() < 0.2) this.air.emit(t, A.x, A.y + 3, A.z, fx * s.v, 5, fz * s.v, 3.5, SMOKE, 2.6, 0); } else { const sd = this.dice() < 0.5 ? 1 : -1, b = 12.5 - 5 * this.dice(); this.air.emit(t, s.p.x + fx * b - fz * sd * 2.4, s.y + 0.4, s.p.z + fz * b + fx * sd * 2.4, fx * s.v * 0.5 - fz * sd * 4, 2.5 + s.v * 0.16 * this.dice(), fz * s.v * 0.5 + fx * sd * 4, 2.2 + 2.4 * this.dice(), this.dice() < 0.4 ? DROPS : VAPOUR, 1.4); } } }
-    });
+    }
     for (const h of this.hulls) h.instanceMatrix.needsUpdate = true; this.hurt.needsUpdate = true;
-    this.shots.forEach((b, i) => {
-      if (b.on) { b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); const near = Math.hypot(b.p.x - p.x, b.p.z - p.z), y = b.p.y - p.y; if (b.near && near < 5.5 && y > 0 && y < 9) { b.on = false; this.split(null, t, b.p.x, b.p.y, b.p.z, 18, ship.fx * ship.speed, ship.fz * ship.speed); const side = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; if (!calm) ship.kick(side * 1.6); this.hunt.knock(calm ? 0 : 0.55); cry("hit", 1); } else if (b.p.y < waves.height(b.p.x, b.p.z, t)) { b.on = false; this.air.column(t, b.p.x, b.p.y, b.p.z, 15, 4.6, 15); this.hunt.knock(calm ? 0 : 0.12 * clamp(24 / near, 0, 1)); cry("splash", clamp(40 / near, 0.2, 1)); } }
+    let flying = false; for (let i = 0; i < this.shots.length; i++) {
+      const b = this.shots[i]; flying ||= b.on;
+      if (b.on) { b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); const near = Math.hypot(b.p.x - p.x, b.p.z - p.z), y = b.p.y - p.y; if (b.near && near < 5.5 && y > 0 && y < 9) { b.on = false; this.split(null, t, b.p.x, b.p.y, b.p.z, 18, ship.fx * ship.speed, ship.fz * ship.speed); const side = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; if (!calm) ship.kick(side * 1.6); this.hunt.knock(calm ? 0 : 0.55); cry("hit", 1); } else if (b.p.y < waves.height(b.p.x, b.p.z, t)) { b.on = false; this.air.column(t, b.p.x, b.p.y, b.p.z, 15, 4.6, 15); this.hunt.knock(calm ? 0 : 0.12 * clamp(24 / near, 0, 1)); cry("crash", 0.5 * clamp(40 / near, 0.2, 1)); } }
       M.makeTranslation(b.p.x, b.on ? b.p.y : -999, b.p.z); this.balls.setMatrixAt(i, M);
-    }); this.balls.instanceMatrix.needsUpdate = true;
-    if (!shown && !this.shots.some((b) => b.on)) this.end();
+    } this.balls.instanceMatrix.needsUpdate = true;
+    if (!shown && !flying) this.end();
   }
 }

@@ -3,7 +3,7 @@ import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { model } from "./assets";
 import { DROPS, VAPOUR, type Burst } from "./burst";
 import type { Hunt } from "./hunt";
-import { U, clamp, damp, smooth, weather } from "./shared";
+import { clamp, damp, smooth, weather } from "./shared";
 import type { Ship } from "./ship";
 import type { Waves } from "./waves";
 
@@ -38,6 +38,8 @@ export class Giant {
   }
   private bend(n: Bone, x: number, y: number, z: number) { this.b[n].quaternion.setFromEuler(E.set(x, y, z, "YXZ")).multiply(this.q0.get(n)!); }
 
+  private reach(a: Bone, f: Bone, s: number, l: number, T: number, sway: number) { this.bend(a, -0.95 * l + 0.03 * Math.sin(T * 0.42 + s), s * 0.10 * l, s * (0.22 * l + 0.02 * sway)); this.bend(f, -0.75 * l + 0.55 * l * l, 0, 0); }
+
   get on() { return this.T >= 0; }
   /** Stands up ahead of her and off to one side. */
   begin(ship: Ship, side: number, tall: boolean) { const p = ship.root.position, f = clamp(210 + ship.speed * 11, 270, 430), r = side * (tall ? 58 : 156); this.T = 0; this.side = this.flank = side; this.g.position.set(p.x + ship.fx * f - ship.fz * r, -DEEP, p.z + ship.fz * f + ship.fx * r); this.head = Math.atan2(p.x - this.g.position.x, p.z - this.g.position.z) - side * 1.2; this.yaw = this.nod = this.up = 0; this.lift[0] = this.lift[1] = 0; this.stepAt = 13.2; this.down = true; this.sinking = false; this.wet.value = 1; this.pulse.value = -60; this.g.visible = true; }
@@ -60,10 +62,10 @@ export class Giant {
     // it looks for what woke it, and finds her
     const see = smooth(T, 5.2, 9), want = clamp(turn(this.head, to) * 0.62, -0.8, 0.8); this.yaw = damp(this.yaw, want * see, 0.75, dt); this.nod = damp(this.nod, see, 0.8, dt);
     const r0 = smooth(T, 9.2, 10.6) * (1 - smooth(T, 13, 14.4)), r1 = smooth(T, 24.5, 25.8) * (1 - smooth(T, 27.6, 29)); this.roar = Math.max(r0, r1 * 0.8); if ((was < 9.5 && T >= 9.5) || (was < 24.8 && T >= 24.8)) { cry("giant", was < 10 ? 1 : 0.7); this.hunt.knock(calm ? 0 : 0.8); }
-    const R = this.roar, q = R * (0.012 * Math.sin(t * 23) + 0.008 * Math.sin(t * 37)) * sw, [lr, ll] = this.lift, hunch = 0.30 * (1 - smooth(T, 3, 9));
+    const R = this.roar, q = R * (0.012 * Math.sin(t * 23) + 0.008 * Math.sin(t * 37)) * sw, lr = this.lift[0], ll = this.lift[1], hunch = 0.30 * (1 - smooth(T, 3, 9));
     this.bend("root", 0.02 * sway * sw, 0, 0.018 * Math.sin(T * 0.31) * sw + (ll - lr) * 0.05); this.bend("chest", hunch + 0.022 * breathe - 0.10 * R + 0.06 * (ll + lr), this.yaw * 0.16, (lr - ll) * 0.06);
     this.bend("neck", hunch * 0.6 - 0.05 * this.nod - 0.16 * R + 0.02 * Math.sin(T * 0.53), this.yaw * 0.34, 0); this.bend("skull", 0.10 * this.nod - 0.20 * R + 0.03 * Math.sin(T * 0.6 + 1), this.yaw * 0.42, this.yaw * -0.10 + 0.03 * Math.sin(T * 0.37)); this.bend("maw", 0.05 + 0.03 * breathe + 0.42 * R + q, 0, 0);
-    for (const [s, a, f, l] of [[1, "armL", "foreL", ll], [-1, "armR", "foreR", lr]] as const) { this.bend(a, -0.95 * l + 0.03 * Math.sin(T * 0.42 + s), s * 0.10 * l, s * (0.22 * l + 0.02 * sway)); this.bend(f, -0.75 * l + 0.55 * l * l, 0, 0); }
+    this.reach("armL", "foreL", 1, ll, T, sway); this.reach("armR", "foreR", -1, lr, T, sway);
     g.updateMatrixWorld(); this.inv.value.copy(g.matrixWorld).invert(); 
     { const h = this.b.skull; this.face.setFromMatrixPosition(h.matrixWorld); this.face.x += Math.sin(this.head + this.yaw) * 22; this.face.z += Math.cos(this.head + this.yaw) * 22; this.face.y -= 8; }
     this.wet.value = Math.max(0.12, 1 - smooth(T, 6, 22) * 0.88); this.pulse.value += dt * (R > 0.1 ? 46 : 19); if (this.pulse.value > 190) this.pulse.value = -50; this.lit.value = damp(this.lit.value, (0.34 + 0.8 * R) * smooth(T, 1.5, 6) * this.up, 1.2, dt);
@@ -84,7 +86,4 @@ export class Giant {
       else { const r = 47 + 12 * j; this.air.emit(t, g.x + c * r, y - 0.5, g.z + u * r, c * (3 + 6 * rush), (5 + 13 * h) * (0.45 + 0.75 * rush), u * (3 + 6 * rush), 9 + 13 * j, h > 0.72 ? DROPS : VAPOUR, 2.2 + 1.2 * j); }
     }
   }
-  /** Lightning where it does the most good: behind it. */
-  flash(calm: boolean) { if (calm || this.T < 0) return 0; const T = this.T; let k = 0; for (const [a, p] of [[1.5, 0.8], [3.7, 1], [6.3, 0.75], [9.1, 1], [12.2, 0.7], [16.8, 1], [22.5, 0.8], [28, 0.7]]) { const s = T - a; if (s > 0 && s < 1.6) k = Math.max(k, p * Math.max(Math.min(1, s / 0.035) * Math.exp(-s * 7), s > 0.17 ? 0.85 * Math.exp(-(s - 0.17) * 3.4) : 0)); } return k * 1.25; }
 }
-export const lightning = (k: number) => { if (k > U.uFlash.value) U.uFlash.value = k; };
