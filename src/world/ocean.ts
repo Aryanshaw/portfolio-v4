@@ -172,9 +172,9 @@ export class Ocean {
             vec2 fw=vec2(dot(vX,uWind),dot(vX,vec2(-uWind.y,uWind.x))), pfw=vec2(dot(X1,uWind),dot(X1,vec2(-uWind.y,uWind.x))), qfw=vec2(dot(X2,uWind),dot(X2,vec2(-uWind.y,uWind.x)));
             vec3 ft=textureGrad(uFoam,fw*vec2(.022,.05)+N.xz*.01,pfw*vec2(.022,.05),qfw*vec2(.022,.05)).rgb, fm=textureGrad(uFoam,rot*vX*.11+N.xz*.02,rot*X1*.11,rot*X2*.11).rgb, ff=textureGrad(uFoam,rot*vX.yx*.37+uTime*.003,rot*X1.yx*.37,rot*X2.yx*.37).rgb; glow+=.5*fm.g;
             float air=max(wk.a,c0*.55)*(.35+.9*fm.b); body+=(uShal*.12+uScat*.8+uDeep*2.)*lit*air*.6; // air beaten into the water
-            float near=smoothstep(.2,.05,px), tex=mix(ft.r*.42+fm.r*.34+ff.g*.24,ft.r*.26+fm.r*.28+ff.g*.22+ff.r*.24,near), wild=smoothstep(.95,1.2,uSea); vec2 sq=mix(vec2(.006,.075),vec2(.0075,.15),step(.001,wild)); float streak=textureGrad(uFoam,fw*sq,pfw*sq,qfw*sq).b, torn=0.;
+            float near=smoothstep(.2,.05,px), tex=mix(ft.r*.42+fm.r*.34+ff.g*.24,ft.r*.26+fm.r*.28+ff.g*.22+ff.r*.24,near), wild=smoothstep(.95,1.2,uSea); vec2 sq=vec2(.006,.075); float streak=textureGrad(uFoam,fw*sq,pfw*sq,qfw*sq).b, torn=0.;
             cov=clamp(c0*(.42+.5*c1+.3*smoothstep(.45,.8,streak)+.85*clamp(pinch,-.45,.6))+c1*.4*gust*(.35+c0),0.,1.);
-            if(wild>0.){ // in a storm: solid white where it breaks, lace as it slides down the back, and at last only lines drawn out by the wind
+            if(wild>0.){ sq=vec2(.0075,.15); streak=textureGrad(uFoam,fw*sq,pfw*sq,qfw*sq).b; // in a storm: solid white where it breaks, lace as it slides down the back, and at last only lines drawn out by the wind
               float w0=texture(d0,u0+(vec2(fm.b,ft.b)-.5)*.016+(vec2(ff.g,fm.g)-.4)*.004).a*sh*sh, head=smoothstep(.62,1.02,w0+.2*clamp(pinch,-.7,.8)+.16*(crest-.7)+(fm.r-.45)*.5), lace=smoothstep(.1,.62,w0), line=smoothstep(.5,.66,streak+(ff.b-.5)*.22+(fm.g-.35)*.12);
               float thin=1.-(.24+.36*lace)*(.55+.6*line), web=smoothstep(thin,thin+mix(.3,.17,near),ft.r*.30+fm.r*.40+ff.r*.30)*lace, sharp=max(head*(.62+.5*smoothstep(.12,.5,ff.r+fm.g*.4)),max(web*(.45+.4*lace),line*lace*(1.-.5*lace)*.42*smoothstep(.2,.55,ff.g+.3*fm.r)));
               torn=mix(min(sharp,1.),head*.72+lace*(.10+.2*line),smoothstep(.5,5.,px))*wild; cov*=1.-wild; glow+=head*.3; }
