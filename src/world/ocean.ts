@@ -138,6 +138,12 @@ export class Ocean {
           // where a spout stands on it, the sea is dragged round and in
           float churn=0.; for(int i=0;i<3;i++){ vec4 q=uSpout[i]; if(q.w<=.01) continue; vec2 b=vP.xz-q.xy; float d=length(b)/q.z; if(d>4.6) continue; float an=atan(b.y,b.x), sp=an+2.6*log(max(d,.05)), n=fbm(vec2(sp*3.2,d*2.6)-vec2(uTime*2.3,0.))*.6+vn(vec2(sp*9.,d*7.)-vec2(uTime*5.,uTime*.6))*.4, arm=.5+.5*sin(sp*3.-uTime*3.1+n*2.6);
             churn=max(churn,q.w*max(smoothstep(1.5,.55,d+(n-.5)*.9)*(.72+.5*n),smoothstep(4.4,1.1,d)*smoothstep(.42,.95,arm*.62+n*.62)*.85)); vec2 tn=vec2(-b.y,b.x)/max(length(b),.1); S+=(tn*(n-.5)*1.5+b/max(length(b),.1)*.34*sin(d*7.-uTime*5.+an))*q.w*smoothstep(4.4,1.,d)*smoothstep(.1,.5,d); }
+          // where the sea was blown open: the shock runs out over it as a white crack, the skin it has passed is beaten smooth and pale, and the hole boils
+          for(int i=0;i<4;i++){ vec4 q=uRing[i]; if(q.w<=0.) break; if(q.z>=0.) continue; vec2 b=vP.xz-q.xy; float d=length(b), t=-q.z, F=335.*t, n=fbm(vX*.06+uTime*vec2(.3,.1))*.6+vn(vX*.31-uTime*.8)*.4, w=5.+16.*t;
+            if(t<3.2){ float e=(d-F)/w; churn=max(churn,exp(-e*e)*smoothstep(3.2,1.2,t)*(.55+.6*n)); S+=b/max(d,1.)*exp(-e*e)*.5; churn=max(churn,smoothstep(F,F-60.,d)*exp(-t*1.5)*(.25+.35*n)); }
+            float boil=58.+22.*min(t,7.); churn=max(churn,smoothstep(1.05,.45,d/boil+(n-.5)*.7)*(.5+.75*n)*exp(-max(0.,t-6.)*.16)*smoothstep(.1,.5,t));
+            churn=max(churn,smoothstep(1.6,5.,ringH(uRing,vX))*smoothstep(560.,260.,d)*(.2+.9*smoothstep(.35,.7,n))*exp(-max(0.,t-9.)*.12)); // its great waves break as they come
+          }
           // the bottle: water climbs it, rings run out from it, and a little froth stays where it rubs
           float froth=0., tight=0.; { vec2 b=vP.xz-uBot.xy; if(abs(b.x)+abs(b.y)<2.){ vec2 l=vec2(dot(b,uBot.zw),dot(b,vec2(-uBot.w,uBot.z))), e=l/vec2(1.75,1.); float d=length(e)-.2, n=vn(vX*5.+uTime*.35); vec2 out_=normalize(uBot.zw*e.x/1.75+vec2(-uBot.w,uBot.z)*e.y+1e-5); vec2 lace=d<.3?textureGrad(uFoam,vX*.83+uTime*.004,X1*.83,X2*.83).rg:vec2(0.);
             S+=out_*(sin(d*30.-uTime*4.6+n*1.5)*.13*exp(-max(d,0.)*3.4)*smoothstep(1.3,.5,d)-.35*exp(-max(d,0.)*26.)); tight=exp(-max(d,0.)*9.); float c=smoothstep(.15,-.02,d+(.5-n)*.2)*(.5+.42*n); froth=smoothstep(1.-c,1.25-c,lace.r*.62+lace.g*.4)*smoothstep(.0,.2,c); } }

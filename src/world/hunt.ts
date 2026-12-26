@@ -6,7 +6,7 @@ import type { Act } from "./wild";
 type V = THREE.Vector3; const V3 = THREE.Vector3;
 const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 /** A single great wave. Where it started and when (world time), how far it is from its foot to its crest, and how high it stood there. It runs out from that place as a ring, at about 24 metres a second, and sinks as it goes. */
-export type Swell = { x: number; z: number; r: number; h: number; t: number };
+export type Swell = { x: number; z: number; r: number; h: number; t: number; /** The sea has been blown open there: `r` and `h` mean nothing. */ blast?: boolean };
 
 /** The kraken holds her this long, unless it is hurt enough to let go sooner. */
 export const LET = 17;

@@ -41,8 +41,8 @@ export class Waves {
   /** Variance of height and of slope in the longest band as it runs now, before its gain. */
   get swell() { const e = this.lift, m = this.more, a = this.stat[0]; return { h: a.h + 2 * e * m.h1 + e * e * m.h2, s: a.s + 2 * e * m.s1 + e * e * m.s2 }; }
   /** Single great waves, running out in rings from wherever something fell or stepped. */
-  throws: { x: number; z: number; r: number; h: number; t: number }[] = [];
-  /** Middle, how far out the crest is now, and how high; now and a frame ago. */
+  throws: { x: number; z: number; r: number; h: number; t: number; /** The sea has been blown open here, and `r` and `h` don't apply. */ blast?: boolean }[] = [];
+  /** Middle, how far out the crest is now, and how high; now and a frame ago. A blast says how old it is instead, as a number below nothing. */
   ring = { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) }; ringWas = { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) };
   /** Ground under the sea, so waves die on a beach for the CPU too. */
   ground: (x: number, z: number) => number = () => -60;
@@ -206,10 +206,10 @@ export class Waves {
   close = false;
   private rings(t: number) {
     const now = this.ring.value, was = this.ringWas.value; now.forEach((v, i) => was[i].copy(v)); let n = 0;
-    for (let i = this.throws.length - 1; i >= 0 && n < RINGS; i--) { const q = this.throws[i], a = t - q.t, R = a * 17; if (a < 0 || R > q.r || q.h <= 0) continue; const k = 1 - R / q.r; now[n++].set(q.x, q.z, R, q.h * smooth(a, 0, 0.9) * k * (0.4 + 0.6 * k)); }
+    for (let i = this.throws.length - 1; i >= 0 && n < RINGS; i--) { const q = this.throws[i], a = t - q.t, R = a * 17; if (q.blast) { if (a > 0.05 && a < 34) now[n++].set(q.x, q.z, -a, smooth(34 - a, 0, 8)); continue; } if (a < 0 || R > q.r || q.h <= 0) continue; const k = 1 - R / q.r; now[n++].set(q.x, q.z, R, q.h * smooth(a, 0, 0.9) * k * (0.4 + 0.6 * k)); }
     for (; n < RINGS; n++) now[n].w = 0;
   }
-  private heave(x: number, z: number) { let y = 0; for (const s of this.ring.value) { if (s.w <= 0) break; const q = (Math.hypot(x - s.x, z - s.y) - s.z) / 15; y += s.w * (Math.exp(-q * q) - 0.34 * Math.exp(-(q + 1.7) * (q + 1.7))); } return y; }
+  private heave(x: number, z: number) { let y = 0; for (const s of this.ring.value) { if (s.w <= 0) break; if (s.z < 0) { y += s.w * blown(Math.hypot(x - s.x, z - s.y), -s.z); continue; } const q = (Math.hypot(x - s.x, z - s.y) - s.z) / 15; y += s.w * (Math.exp(-q * q) - 0.34 * Math.exp(-(q + 1.7) * (q + 1.7))); } return y; }
   private cpuAt = NaN; private cpuSea = NaN; private cpuGale = 0;
   private solve(t: number) {
     const sea = this.sea.value, late = t - this.cpuAt; if (late >= 0 && late < (this.close ? 1e-6 : 0.026) && Math.abs(sea - this.cpuSea) < 0.02 && Math.abs(this.gale.value - this.cpuGale) < 0.02) return; this.cpuAt = t; this.cpuSea = sea; this.cpuGale = this.gale.value;
@@ -245,8 +245,15 @@ export class Waves {
 }
 
 const RINGS = 4;
+/** A blast: how wide a hole it makes, how much its waves carry, and how much faster than life they run. */
+const HOLE = 42, POWER = 150, HASTE = 2.3;
+const blown = (r: number, t: number) => { const T = t * HASTE, R = Math.max(r, 8), q = (2.4525 * T * T * HOLE) / (R * R), y = POWER * (HOLE / (R + 20)) * q * q * Math.exp(-1.35 * q) * Math.cos((2.4525 * T * T) / R + 2.6); return 22 * Math.tanh(y / 22) * smooth(t, 0, 1.2) + Math.exp((-r * r) / (HOLE * HOLE)) * (-17 * Math.exp(-t * 0.42) * Math.cos(t * 1.25) * smooth(t, 0, 0.35)); };
 /** The height of those single waves over a resting point, for every shader that draws or follows the water. `heave` in here is the same sum. */
-export const RING = `float ringH(vec4 s[${RINGS}],vec2 x){ float y=0.; for(int i=0;i<${RINGS};i++){ if(s[i].w<=0.) break; float q=(length(x-s[i].xy)-s[i].z)/15.; y+=s[i].w*(exp(-q*q)-.34*exp(-(q+1.7)*(q+1.7))); } return y; }`;
+export const RING = `
+  // The sea after it has been blown open. Waves on deep water sort themselves by length, the long ones running ahead: at a distance r and a time T after a splash you meet the wave whose own speed
+  // would have brought it there, k = gT^2/4r^2 (Cauchy and Poisson, 1815). The hole was ${HOLE} m across, so waves of about that size carry the most. The clock runs ${HASTE} times too fast, or nobody would wait for it.
+  float blown(float r,float t){ float T=t*${HASTE.toFixed(1)}, R=max(r,8.), q=2.4525*T*T*${HOLE.toFixed(1)}/(R*R), y=${POWER.toFixed(1)}*(${HOLE.toFixed(1)}/(R+20.))*q*q*exp(-1.35*q)*cos(2.4525*T*T/R+2.6); y=22.*tanh(y/22.)*smoothstep(0.,1.2,t); return y+exp(-r*r/${(HOLE * HOLE).toFixed(1)})*(-17.*exp(-t*.42)*cos(t*1.25)*smoothstep(0.,.35,t)); }
+  float ringH(vec4 s[${RINGS}],vec2 x){ float y=0.; for(int i=0;i<${RINGS};i++){ if(s[i].w<=0.) break; if(s[i].z<0.){ y+=s[i].w*blown(length(x-s[i].xy),-s[i].z); continue; } float q=(length(x-s[i].xy)-s[i].z)/15.; y+=s[i].w*(exp(-q*q)-.34*exp(-(q+1.7)*(q+1.7))); } return y; }`;
 /** What is left of each band's height at the water's edge. The vertex shader reads the same numbers. */
 export const SHOAL = [0.14, 0.42];
 const WX = [0, 0, 0, 0], WZ = [0, 0, 0, 0];
