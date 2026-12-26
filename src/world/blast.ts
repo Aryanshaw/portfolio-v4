@@ -54,7 +54,7 @@ export class Blast {
     // the breath that does it: a thread too bright to look at, in a sleeve of steam
     const g = new THREE.PlaneGeometry(1, 1, 1, 24); this.jet = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { ...U, a: { value: this.from }, b: { value: this.at }, k: this.jetK },
       vertexShader: "uniform vec3 a,b; uniform float uTime; varying vec2 q; varying float l; void main(){ q=vec2(position.x*2.,position.y+.5); vec3 p=mix(a,b,q.y), f=normalize(b-a), s=normalize(cross(f,cameraPosition-p)); l=length(b-a); p+=s*position.x*mix(13.,30.,q.y); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }",
-      fragmentShader: `uniform float k,uTime; varying vec2 q; varying float l; ${NOISE} void main(){ float x=abs(q.x), n=fbm(vec2(q.x*1.6,q.y*l*.05-uTime*26.))*.6+fbm(vec2(q.x*4.,q.y*l*.14-uTime*41.))*.4, core=exp(-x*x*(70.+30.*sin(uTime*47.))), sleeve=smoothstep(1.,.1,x+(.5-n)*1.1)*n; vec3 c=vec3(1.,.96,.9)*core*16.+vec3(.45,.72,1.)*(exp(-x*x*9.)*1.6+sleeve*.75); gl_FragColor=vec4(c*k*smoothstep(0.,.03,q.y),1.); }` }));
+      fragmentShader: `uniform float k,uTime; varying vec2 q; varying float l; ${NOISE} void main(){ float x=abs(q.x), n=fbm(vec2(q.x*1.6,q.y*l*.05-uTime*26.))*.6+fbm(vec2(q.x*4.,q.y*l*.14-uTime*41.))*.4, core=exp(-x*x*(70.+30.*sin(uTime*47.))), sleeve=smoothstep(1.,.1,x+(.5-n)*1.1)*n; vec3 c=vec3(1.,.96,.9)*core*16.+vec3(.45,.72,1.)*(exp(-x*x*9.)*1.6+sleeve*.75); gl_FragColor=vec4(c*k*smoothstep(0.,.03,q.y)*smoothstep(1.,.90,q.y+n*.05),1.); }` }));
     this.jet.frustumCulled = false; this.jet.renderOrder = 9; this.jet.visible = false; this.root.add(this.veil, this.jet);
   }
 
@@ -70,7 +70,7 @@ export class Blast {
   update(t: number, ear: THREE.Vector3) {
     this.age = t - this.t0; const s = this.age; this.veil.visible = this.on; if (!this.on) return; const D = Math.hypot(ear.x - this.at.x, ear.z - this.at.z), soft = this.calm ? 0.3 : 1;
     if (!this.felt && s > D / SOUND) { this.felt = true; this.onShock?.(clamp(190 / Math.max(60, D), 0.15, 1) * (this.calm ? 0.25 : 1), s); }
-    if (s < 2.2) { const k = Math.exp(-s * 2.1) * soft; U.uFlash.value = Math.max(U.uFlash.value, 0.62 * k); this.dir.set(this.at.x - ear.x, 60, this.at.z - ear.z).normalize(); omen.bolt.set(this.dir.x, this.dir.y, this.dir.z, 1.15 * k); } // one light, dying away: never a flicker
+    if (s < 2.2) { const k = Math.exp(-s * 2.9) * soft; U.uFlash.value = Math.max(U.uFlash.value, 0.36 * k); this.dir.set(this.at.x - ear.x, 60, this.at.z - ear.z).normalize(); omen.bolt.set(this.dir.x, this.dir.y, this.dir.z, 1.15 * k); } // one light, dying away: never a flicker
   }
   /** Before the picture is drawn. */
   draw(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera) {
