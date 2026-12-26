@@ -1,5 +1,4 @@
 "use client";
-import { useEffect, useState } from "react";
 
 /** Full screen, for phones that allow it. An iPhone doesn't, and says so. */
 export const whole = () => (!document.fullscreenEnabled ? "no" : document.fullscreenElement ? "on" : "off");
@@ -12,15 +11,8 @@ export async function flip() {
   } catch { /* a tablet that won't turn still gets the full screen */ }
 }
 
-/** Said once, to someone holding a phone upright, and then never again. */
+/** For someone holding a phone upright: this was made for the wide view. Where the browser allows it, a tap turns the page for them. */
 export default function Turn({ full }: { full: string }) {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    try { if (!matchMedia("(pointer: coarse) and (orientation: portrait)").matches || localStorage.getItem("turned")) return; } catch { return; }
-    const a = setTimeout(() => { setOn(true); try { localStorage.setItem("turned", "1"); } catch {} }, 2600), b = setTimeout(() => setOn(false), 11000);
-    return () => { clearTimeout(a); clearTimeout(b); };
-  }, []);
-  if (!on) return null;
-  const say = <><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18.2h2" /></svg>{full === "no" ? "Turn your phone for the wide view" : "Tap for the wide view"}</>;
-  return full === "no" ? <p className="turn" role="status">{say}</p> : <button className="turn" onClick={() => { setOn(false); void flip(); }}>{say}</button>;
+  const say = <><svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.5 13A13 13 0 0 1 13 3.4M10.2 1.8 13.2 3.3l-1.7 2.9M28.5 19a13 13 0 0 1-9.5 9.6M21.8 30.2l-3-1.5 1.7-2.9" /><g><rect x="11" y="7.5" width="10" height="17" rx="2" /><path d="M15 21.8h2" /></g></svg><span>Better with your phone sideways</span></>;
+  return full === "no" ? <p className="turn">{say}</p> : <button className="turn" onClick={() => void flip()}>{say}</button>;
 }

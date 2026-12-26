@@ -10,7 +10,7 @@ import Chart from "./Chart";
 import Gate from "@/components/Gate";
 import Letter from "./Letter";
 import Log from "./Log";
-import Turn, { flip, onFull, whole } from "./Turn";
+import { flip, onFull, whole } from "./Turn";
 
 /** What to say when someone finds something they weren't shown. */
 const SEEN: Record<Sight, [string, string]> = {
@@ -179,7 +179,6 @@ export default function Voyage() {
         </section>
       )}
 
-      {s.mode === "title" && ready && !shut && !dead && <Turn full={full} />}
       {s.mode === "voyage" && at && <p className="heading" key={at.id}>{at.place}</p>}
       {s.mode === "voyage" && <button className="skip" onClick={() => world.current?.skip()}>Skip</button>}
       {s.mode === "letter" && <Letter onClose={() => world.current?.home()} onHarbour={() => go("harbour")} />}
@@ -215,7 +214,7 @@ export default function Voyage() {
         </section>
       )}
 
-      {gate !== "gone" && !dead && <Gate load={load} ready={ready} open={gate === "open"} onEnter={enter} />}
+      {gate !== "gone" && !dead && <Gate full={full} load={load} ready={ready} open={gate === "open"} onEnter={enter} />}
       {!dead && <nav aria-label="Islands" ref={menu} inert={!!log || shut}>
         <button aria-current={s.mode === "letter" ? "true" : undefined} disabled={!ready} onClick={() => world.current?.letter()}>About</button>
         {STOPS.map((x) => <button key={x.id} aria-current={s.isle === x.id ? "true" : undefined} disabled={!ready} onClick={() => go(x.id)}>{x.label}</button>)}
