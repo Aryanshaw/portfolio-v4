@@ -11,10 +11,10 @@ import type { Site } from "./common";
 const V3 = THREE.Vector3;
 const AIR = `uniform float uTime; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}${FOG}`;
 /** Many small cards drawn in one call, placed by their own vertex shader. */
-function cards(n: number, at: Record<string, [number, (i: number) => number[]]>, vert: string, frag: string, o: { add?: boolean; order?: number; geo?: THREE.BufferGeometry; solid?: boolean; mirror?: boolean; uniforms?: Record<string, THREE.IUniform> } = {}) {
+function cards(n: number, at: Record<string, [number, (i: number) => number[]]>, vert: string, frag: string, o: { add?: boolean; order?: number; geo?: THREE.BufferGeometry; solid?: boolean; /** Not seen, only stands in the way. */ ghost?: boolean; mirror?: boolean; uniforms?: Record<string, THREE.IUniform> } = {}) {
   const g = new THREE.InstancedBufferGeometry(), q = o.geo ?? new THREE.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute("position", q.getAttribute("position")); g.instanceCount = n;
   for (const [k, [size, f]] of Object.entries(at)) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: n }, (_, i) => f(i)).flat()), size));
-  const m = new THREE.ShaderMaterial({ transparent: !o.solid, depthWrite: !!o.solid, side: THREE.DoubleSide, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { ...U, ...o.uniforms }, vertexShader: AIR + vert, fragmentShader: AIR + frag });
+  const m = new THREE.ShaderMaterial({ transparent: !o.solid, depthWrite: !!(o.solid || o.ghost), colorWrite: !o.ghost, side: THREE.DoubleSide, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { ...U, ...o.uniforms }, vertexShader: AIR + vert, fragmentShader: AIR + frag });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = o.order ?? 9; if (o.mirror) me.layers.enable(1);
   return me;
 }
@@ -118,20 +118,35 @@ export function shoal(land: Land, s: Site, list: { x: number; z: number; rx: num
   land.depth.addLayerUpdate(layer); land.depth.needsUpdate = true;
 }
 
-/** The sea thrown up a rock face. Every burst climbs, hangs, comes apart and falls back, a little different each time. */
-export function bursts(sites: { x: number; y: number; z: number; nx: number; nz: number; k?: number }[], each = 38) {
-  const r = rng(17);
-  return cards(sites.length * each, { r: [4, () => [r(), r(), r(), r()]], site: [4, (i) => { const s = sites[Math.floor(i / each)]; return [s.x, s.y, s.z, (Math.floor(i / each) * 0.377) % 1]; }], face: [3, (i) => { const s = sites[Math.floor(i / each)]; return [s.nx, s.nz, s.k ?? 1]; }] }, `
-    attribute vec4 r,site; attribute vec3 face; varying vec2 q; varying float a,s_,fine,old; varying vec3 vP,amb; float h1(float x){ return fract(sin(x*12.9898)*43758.5453); }
-    void main(){ const float T=7.7; float x=uTime/T+site.w, c=floor(x), hit=.5+.5*h1(c*1.7+site.w*31.), s=fract(x)*T-r.z*.55, life=1.7+1.3*r.w; a=0.; q=position.xy; s_=r.w; fine=step(.74,r.y); old=clamp(s/life,0.,1.);
-      if(s<0.||s>life){ gl_Position=vec4(2.,2.,2.,1.); return; }
-      vec2 tn=vec2(-face.y,face.x); float across=(r.x-.5)*(.55+.45*r.z); vec3 v=vec3(face.x*(.8+2.6*r.y)+tn.x*across*3.4,(4.5+11.*pow(r.w,1.3)*(1.-1.6*across*across))*hit*face.z,face.y*(.8+2.6*r.y)+tn.y*across*3.4); float g=mix(3.5,4.9,fine);
-      vec3 p=site.xyz+vec3(tn.x*across*7.,0.,tn.y*across*7.)+v*s+vec3(.75,0.,.2)*s*s; p.y-=g*s*s; vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; v.y-=2.*g*s;
-      float size=mix(2.+3.9*pow(old,.7),1.+1.3*old,fine)*face.z; a=smoothstep(0.,.09,s)*smoothstep(1.,.55,old)*smoothstep(-.9,.5,p.y)*mix(.4,.5,fine); amb=sky(vec3(0.,1.,0.),7.);
-      vec4 e=viewMatrix*w; vec2 d=(mat3(viewMatrix)*v).xy; float l=length(d); d=l>.01?d/l:vec2(0.,1.); float k=1.05+min(1.,l/7.)*mix(.35,1.2,fine); a*=smoothstep(-.5,1.5,p.y+d.y*position.y*k*size); e.xy+=(d*position.y*k+vec2(d.y,-d.x)*position.x*mix(1.,.5,fine))*size; vec4 o=projectionMatrix*e, n=projectionMatrix*vec4(e.xy,e.z+size*.7,1.); gl_Position=vec4(o.xy,n.z/n.w*o.w,o.w); }`, `
-    varying vec2 q; varying float a,s_,fine,old; varying vec3 vP,amb;
-    void main(){ float d=length(q)*2.; if(d>1.) discard; float n=fbm(q*vec2(3.1,2.3)+s_*37.)*.45+fbm(q*vec2(12.,8.)+s_*91.-vec2(0.,old))*.55; float body=smoothstep(.0,.6,(1.-d)*1.5-(1.-n)*(1.15+1.1*old)+.14), k=body*a; if(k<.004) discard;
-      vec3 c=vec3(.86,.91,.94)*(amb*(.62+.75*n)+uSunCol*.05); gl_FragColor=vec4(applyAir(c,cameraPosition,vP),k); }`, { order: 9 });
+/**
+ * The sea thrown up a rock face. Four sheets of water stand one behind the other along the wall: each is worked out as water that left the foot of it over half a second,
+ * every hand's breadth at its own speed, so it climbs in fingers, thins, tears and comes down again. Between them a few handfuls of loose drops.
+ */
+export function bursts(sites: { x: number; y: number; z: number; nx: number; nz: number; k?: number }[], each = 16, ghost = false): THREE.Mesh {
+  const r = rng(17), me = cards(sites.length * each, { r: [4, () => [r(), r(), r(), r()]], site: [4, (i) => { const s = sites[Math.floor(i / each)]; return [s.x, s.y, s.z, (Math.floor(i / each) * 0.377) % 1]; }], face: [4, (i) => { const s = sites[Math.floor(i / each)]; return [s.nx, s.nz, s.k ?? 1, ghost ? 2 : i % each]; }] }, `
+    attribute vec4 r,site,face; varying vec2 m; varying vec4 g_; varying float wd,sheet,q_; varying vec3 vP,amb; float h1(float x){ return fract(sin(x*12.9898)*43758.5453); }
+    void main(){ const float T=7.7; float x=uTime/T+site.w, c=floor(x), hit=(.62+.38*h1(c*1.7+site.w*31.))*sqrt(face.z), s=fract(x)*T; vec2 tn=vec2(-face.y,face.x); sheet=step(face.w,3.5); amb=sky(vec3(0.,1.,0.),7.); m=position.xy; wd=dot(vec2(1.3,.4),tn); q_=position.x; vec4 e;
+      if(sheet>.5){ s-=face.w*.09; g_=vec4(s,h1(c*3.1+face.w*7.7+site.w*13.),hit,face.w); if(s<0.||s>5.2){ gl_Position=vec4(2.,2.,2.,1.); return; }
+        vec3 right=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0])), al=vec3(tn.x,0.,tn.y); if(dot(al,right)<0.) { al=-al; wd=-wd; } al=normalize(al+right*.45); float W=18., H=17.;
+        float go=wd*s*s*.3; m=vec2(position.x*W+go,(position.y+.5)*H-1.2); vec4 w=modelMatrix*vec4(site.xyz+vec3(face.x,0.,face.y)*(face.w*1.15-.6+.35*s)+al*m.x+vec3(0.,m.y,0.),1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; return; }
+      float life=1.3+1.1*r.w; s-=r.z*.4; g_=vec4(s/life,r.w,hit,face.w); if(s<0.||s>life){ gl_Position=vec4(2.,2.,2.,1.); return; }
+      float a=(r.x-.5)*2.; vec3 v=vec3(face.x*(1.5+3.*r.y)+tn.x*a*3.6,(5.+8.5*r.w*(1.-.6*a*a))*hit,face.y*(1.5+3.*r.y)+tn.y*a*3.6), p=site.xyz+vec3(tn.x*a*2.6,0.,tn.y*a*2.6)+v*s+vec3(1.1,-4.4,.35)*s*s; vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; v.y-=8.8*s;
+      vec2 d=(mat3(viewMatrix)*v).xy; float l=length(d); d=l>.01?d/l:vec2(0.,1.); e=viewMatrix*w; e.xy+=(d*position.y*(1.+min(.8,l*.07))+vec2(d.y,-d.x)*position.x)*(.9+1.7*s)*face.z; gl_Position=projectionMatrix*e; }`, `
+    varying vec2 m; varying vec4 g_; varying float wd,sheet,q_; varying vec3 vP,amb;
+    float drops(vec2 p){ vec2 i=floor(p),f=fract(p),h=h22(i); float r=.05+.2*h12(i+7.)*h.y; return step(.52,h12(i+3.))*smoothstep(r,r*.3,length((f-.2-.6*h)*vec2(1.,.45))); }
+    void main(){ float k,lit;
+      if(sheet<.5){ float d=length(m)*2.; if(d>1.) discard; float n=fbm(m*3.+g_.y*37.); k=max(drops(m*mat2(.9,.43,-.43,.9)*(9.+7.*g_.y)+g_.y*53.),drops(m*(17.+5.*g_.y)+g_.y*31.)*.8)*smoothstep(1.,.4,d+(.5-n)*1.3)*smoothstep(0.,.08,g_.x)*smoothstep(1.,.5,g_.x)*.75; lit=.9; }
+      else { float s=g_.x, y=m.y, sd=g_.y*41., open=1.+.26*s, X=(m.x-wd*s*s*.3)/open, e=X/(4.4+.5*g_.w), env=max(0.,1.-e*e);
+        float v=(5.4+9.6*sqrt(env)*(.18+1.05*vn(vec2(X*.5+sd,sd))))*g_.z*(1.-.07*g_.w), top=v*s-3.5*s*s, q=max(0.,s-.55), low=v*.86*q-3.5*q*q-.6*step(s,.55), mid=(top+low)*.5, tall=max(top-low,.8), P=(y-low)/tall;
+        vec2 u=vec2(X,(y-mid)/(1.+.3*s)); float n1=fbm(u*vec2(.75,.5)+sd), n2=fbm(u*vec2(2.3,1.5)-sd), n3=fbm(u*vec2(7.,4.4)+sd*2.), n=n1*.42+n2*.34+n3*.24, old=clamp(s/3.1,0.,1.);
+        float edge=smoothstep(-.16,.22,P+(n2-.5)*.7)*smoothstep(1.12,.72,P+(n2-.5)*.8+(n3-.5)*.35)*smoothstep(0.,.45,env+(n1-.5)*.6), th=mix(.2,.66,pow(old,.8)); k=edge*smoothstep(th,th+mix(.3,.17,old),n)*smoothstep(2.9,1.5,s)*smoothstep(0.,.1,s)*.86;
+        // what hangs in the air after it and goes off down the wind, and what runs back down in threads
+        float hang=5.*g_.z+.95*s, fog=fbm(vec2(m.x*.16-wd*s*.34+sd,y*.15-s*.11))*.6+fbm(vec2(m.x*.43-wd*s*.6,y*.4-s*.2)+sd)*.4, puff=exp(-pow((m.x-wd*s*s*.3)/(2.9+.85*s),2.)-pow((y-hang)/(2.5+.95*s),2.)); fog=smoothstep(.36,.78,fog)*puff*smoothstep(.35,1.3,s)*smoothstep(5.2,2.2,s)*.5;
+        float run=smoothstep(.5,.78,fbm(vec2(X*2.6+sd+y*.06,(y+2.4*s*s)*.33))*.55+fbm(vec2(X*7.+sd,(y+2.9*s*s)*.6))*.45)*smoothstep(1.,1.7,s)*smoothstep(3.8,2.2,s)*smoothstep(v*v*.072+1.,v*v*.03,y)*env*.34;
+        k=1.-(1.-k)*(1.-fog)*(1.-run); k*=smoothstep(-.1,1.5,y+(n2-.5)*2.6)*smoothstep(15.6,12.,y)*smoothstep(.5,.36,abs(q_)); lit=.55+.6*n+.2*edge*(1.-old)-.25*smoothstep(.0,.7,(n2-fbm((u+vec2(.35,.6))*vec2(2.3,1.5)-sd))*-2.); }
+      if(k<${ghost ? ".3" : ".004"}) discard; vec3 c=vec3(.88,.93,.96)*(amb*lit+uSunCol*.05); gl_FragColor=vec4(applyAir(c,cameraPosition,vP),k); }`, { order: ghost ? 10 : 9, ghost });
+  if (!ghost) me.add(bursts(sites, 1, true)); // the third sheet again, for its depth alone: or the lens would lay the shade of the cracks behind it over solid white water
+  return me;
 }
 
 /** Rain as falling lines, in sheets that cross the wind. */
