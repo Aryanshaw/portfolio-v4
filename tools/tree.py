@@ -19,9 +19,9 @@ def tree(i,seed,H,R0,lobes,leaves,size,trunk=True):
         f=Vector((R.uniform(-.3,.3),R.uniform(-.3,.3),H*.45));w=Wood(bm,col,random.Random(seed+90));r0=.034*H;tone=(.17,.147,.116);g0=-.36 # the ground
         for _ in range(24+15*len(L[::2])):R.random() # the crowns were dealt with these spent on bark: keep them as they grew
         ax=lambda z:Vector((f.x*max(0,z/f.z)**1.5+.012*H*math.sin(max(0,z-g0)*.9+seed),f.y*max(0,z/f.z)**1.5+.012*H*math.sin(max(0,z-g0)*.7+seed*2),z));P=[ax(z) for z in(-.6,g0,g0+.22,g0+.55,g0+1.1,f.z*.55,f.z)]+bend(ax(f.z),Vector((0,0,H*.1)),L[0][0]-Vector((0,0,.4)),Vector((0,0,.5)),2)[1:];n=len(P)-1
-        w.tube(P,lambda k:r0*(1-.76*(k/n)**1.2),lambda k:12 if k<=4 else 6,tone,(4,1.0,r0*1.5+.1),g0);a0=w.R.uniform(0,6.3)
+        w.tube(P,lambda k:r0*(1-.76*(k/n)**2.5),lambda k:12 if k<=4 else 6,tone,(4,1.0,r0*1.5+.1),g0);a0=w.R.uniform(0,6.3)
         for k in range(1 if H<7 else 2):w.root(Vector((P[1].x,P[1].y,g0)),a0+k*2.5,r0*1.2,r0*w.R.uniform(1.6,3.2),tone)
-        for k,(c,_) in enumerate(L[2::2]):at,d=runs(P,.55+.045*k);o=c-at;o.z=0;w.limb(at,d+o.normalized()*.6,c-Vector((0,0,.4)),r0*.5,r0*.14,3,5,tone)
+        for k,(c,_) in enumerate(L[2::2]):at,d=runs(P,.67+.025*k);o=c-at;o.z=0;w.limb(at,d+o.normalized()*.6,c-Vector((0,0,.4)),r0*.5,r0*.14,3,5,tone)
         for v in bm.verts:v.co.z=max(v.co.z,-.61) # the world stands it by its lowest point
     uvl=bm.loops.layers.uv.new('UVMap')
     for k in range(leaves):

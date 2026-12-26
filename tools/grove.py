@@ -50,7 +50,7 @@ def fig(name,seed,H,Rr,n,size,lo):
     p.trunk(T,r0,r0*.2,(.15,.13,.105),4)
     for k,(c,_) in enumerate(L[1:]):
         o=V((c.x,c.y,0)).normalized()
-        if k%2==0 and len(B)<4:at,d=runs(T,.5+.05*len(B));B.append(p.w.limb(at,d+o*.55,c-V((0,0,.4)),r0*.5,r0*.15,4,6,(.145,.125,.1)))
+        if k%2==0 and len(B)<4:at,d=runs(T,.57+.045*len(B));B.append(p.w.limb(at,d+o*.55,c-V((0,0,.4)),r0*.5,r0*.15,4,6,(.145,.125,.1)))
         else:b=min(B,key=lambda b:(b[2]-c).length);at,d=runs(b,.45);p.w.limb(at,d+(c-at).normalized()*.6,c-V((0,0,.3)),r0*.2,r0*.06,2,4,(.14,.12,.095))
     p.crown(L,n,size,0,.86,(.9,.95,.88),H*.38,H*.95);return p.done(lo)
 def acacia(name,seed,H,n,size,lo):
