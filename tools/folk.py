@@ -164,7 +164,7 @@ def mermaid():
     end = HIP - TLONG; one = lambda nm: (lambda p, v: (np.tile([BI[nm], BI['t7'], 0, 0], (len(p), 1)), np.stack([ss(0, .25, v), 1 - ss(0, .25, v), 0 * v, 0 * v], 1)))
     for nm, sd in (('flukeL', 1), ('flukeR', -1)):
         fan(lambda u: (.030 * (1 - u), end + .13 * (1 - u) ** 1.3 - .0 * u, -.016 + 0 * u), 83, 3, lambda u: .17 + .46 * (1 - u) ** .95 * ss(-.12, .14, u) + .018 * np.sin(u * 9), sd, one(nm), 18, 11, bow=.26)
-        fan(lambda u: (.160 + .012 * (1 - u), .835 - .20 * u, .015 - .03 * u), 48, 10, lambda u: .16 + .22 * np.sin(np.clip(u * .8 + .25, 0, 1) * pi) ** 1.2, sd, lambda p, v: (np.tile([BI['t0'], BI['hips'], 0, 0], (len(p), 1)), np.tile([.8, .2, 0, 0], (len(p), 1))), 12, 8, back=-.35)
+        fan(lambda u: (.138, .850 - .20 * u, .010 - .02 * u), 48, 10, lambda u: .16 + .22 * np.sin(np.clip(u * .8 + .25, 0, 1) * pi) ** 1.2, sd, lambda p, v: (np.tile([BI['t0'], BI['hips'], 0, 0], (len(p), 1)), np.tile([.8, .2, 0, 0], (len(p), 1))), 12, 8, back=-.35)
     locks(M, P, N, w, ks, n0); say(M.tris(), 'tris'); hole = np.zeros((1024, 1024, 3)); hole[..., 1] = .5
     glb(W + '/mermaid.glb', [('mermaid', M, 'her')], {'her': dict(c=png(spread_(c), True), mask=True, two=True)}, JOINTS)
 def spread_(c):

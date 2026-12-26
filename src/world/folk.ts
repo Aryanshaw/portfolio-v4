@@ -30,11 +30,15 @@ class Spume {
   update(t: number) { this.mesh.visible = t < this.until && t > this.until - 9; }
 }
 
+/** In the harbour, in its own metres: the round the dolphins make, and where a woman comes up, on either side of the pier; the second place is for a tall screen. */
+const BAY = { right: { x: 9.5, z: 69.5, rx: 11, rz: 7, turn: 0.25, at: [3.2, 84], tall: [1.6, 73] }, left: { x: -36, z: 67, rx: 12, rz: 7, turn: -0.3, at: [-19.5, 73.2], tall: [-19.5, 73.2] } };
+
 /** Company on a quiet night. They come only to the water off the harbour, only by moonlight, and only when nothing is hunting her. */
 export class Folk {
   g = new THREE.Group(); /** Something that wants a sound: "blow" (one of them breathes out), "splash", "click" (they talk), "song" (far off, once each time the others come), and how loud. */ voice?: (what: string, loud: number) => void; /** Rings on the water, for the sea to draw. */ ring?: (x: number, z: number, wide: number) => void;
   /** Whether they are about. */ on = false;
-  private spume: Spume; private pod: Pod; private maids: Mermaids; private W: Water; private chat = 0; private stamps = 0;
+  private spume: Spume; private pod: Pod; private maids: Mermaids; private W: Water; private chat = 0; private stamps = 0; private where = ""; private wait = 0;
+  private eye = new THREE.Vector3(); private bay = { x: 0, z: 0, rx: 1, rz: 1, turn: 0, n: 3, v: 2.7 }; private spot = { at: [[0, 0]] as [number, number][], look: new THREE.Vector3() };
   constructor(private low: boolean) {
     this.spume = new Spume(low ? 150 : 420); this.pod = new Pod(low); this.maids = new Mermaids(low); this.g.add(this.spume.mesh, this.pod.g, this.maids.g); const S = this.spume, few = low ? 0.5 : 1;
     this.W = {
@@ -51,9 +55,14 @@ export class Folk {
 
   /** `quiet` when there is no storm and nothing else has come up; `home` is the harbour. */
   update(t: number, dt: number, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, sailing: boolean, moored: boolean, calm: boolean, quiet: boolean, home: { x: number; z: number }, foam: Water["foam"]) {
-    const p = ship.root.position, d = Math.hypot(p.x - home.x, p.z - home.z); this.on = sailing && quiet && d < (this.on ? 480 : 420); if (!sailing) { this.pod.end(); this.maids.end(); }
+    const p = ship.root.position, d = Math.hypot(p.x - home.x, p.z - home.z), tall = cam.aspect < 1; this.on = sailing && quiet && d < (this.on ? 480 : 420);
+    const place = sailing ? "sea" : !moored ? "" : cam.getWorldDirection(this.eye).x > 0.12 ? "right" : "left"; if (place !== this.where) { this.wait = this.where === "right" || this.where === "left" ? t + 1.6 : 0; this.where = place; this.pod.end(); this.maids.end(); }
     this.stamps++; let q = 0; this.W.foam = (x, z, r, k) => { if ((q++ + this.stamps) % 3 === 0) foam(x, z, r, k); }; // the sea remembers where it was stirred, so each of them need only say so every third frame
-    if (sailing) { this.pod.update(t, dt, this.on, ship, waves, cam, calm, this.W); this.maids.update(t, dt, this.on, ship, waves, cam, calm, this.W); } if (this.on && t > this.chat) { if (this.chat) this.voice?.("click", 0.4); this.chat = t + 6 + 9 * Math.abs(Math.sin(t * 1.7)); }
+    if (place === "sea") { this.pod.update(t, dt, this.on, ship, waves, cam, calm, this.W); this.maids.update(t, dt, this.on, ship, waves, cam, calm, this.W); if (this.on && t > this.chat) { if (this.chat) this.voice?.("click", 0.4); this.chat = t + 6 + 9 * Math.abs(Math.sin(t * 1.7)); } }
+    else if (place && t > this.wait) { // at anchor: a few of them go round in the dark water beyond the pier, and one woman watches the man who sits at the end of it
+      const b = BAY[place as "left" | "right"], B = this.bay; B.x = home.x + b.x; B.z = home.z + b.z; B.rx = b.rx; B.rz = b.rz; B.turn = b.turn; this.pod.update(t, dt, true, ship, waves, cam, calm, this.W, B);
+      const at = tall ? b.tall : b.at; this.spot.at[0][0] = home.x + at[0]; this.spot.at[0][1] = home.z + at[1]; this.spot.look.set(home.x - 8.8, 3.1, home.z + 78.7); this.maids.update(t, dt, true, ship, waves, cam, calm, this.W, this.spot);
+    }
     this.spume.update(t);
   }
 }
