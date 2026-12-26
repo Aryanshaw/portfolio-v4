@@ -95,6 +95,13 @@ export default function Voyage() {
 
   const go = useCallback((id: IsleId) => void world.current?.go(id), []);
   const show = useCallback((n: number) => world.current?.show(n), []);
+  /** Sound is asked for with a click and starts inside it: no browser allows anything else. What was chosen is remembered. */
+  const hear = useCallback((v: boolean) => { const w = world.current; if (!w) return; w.sound.toggle(v); setSound(v); try { localStorage.setItem("sound", v ? "1" : "0"); } catch {} }, []);
+  useEffect(() => { // someone who had it on last time gets it back with the first thing they press
+    if (!ready) return; let had = false; try { had = localStorage.getItem("sound") === "1"; } catch {} if (!had) return;
+    const f = (e: Event) => { if (e instanceof KeyboardEvent && (e.key === "Escape" || e.metaKey || e.ctrlKey || e.altKey)) return; const at = e.target instanceof Element ? e.target : null; if (at?.closest("a")) return; off(); if (!at?.closest("[data-sound]")) hear(true); }, off = () => { removeEventListener("click", f, true); removeEventListener("keydown", f, true); };
+    addEventListener("click", f, true); addEventListener("keydown", f, true); return off;
+  }, [ready, hear]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -148,7 +155,7 @@ export default function Voyage() {
         {s.mode !== "title" ? <button className="name" onClick={() => world.current?.home()}>Aryan Shaw</button> : <span />}
         <div>
           {full !== "no" && <button className="touch" onClick={flip}>{full === "on" ? "Leave full screen" : "Full screen"}</button>}
-          <button aria-pressed={sound} onClick={() => { const v = !sound; setSound(v); void world.current?.sound.toggle(v); }}>{sound ? "Sound on" : "Sound off"}</button>
+          <button data-sound aria-pressed={sound} onClick={() => hear(!sound)}>{sound ? "Sound on" : "Sound off"}</button>
           <Link href="/plain">Plain version</Link>
         </div>
       </header>
@@ -158,7 +165,7 @@ export default function Voyage() {
           <h1><span>Aryan</span> <span>Shaw</span></h1>
           <p>AI engineer who designs what he builds. Systems that remember, reason and keep to the rules.</p>
           {dead ? <p className="note">This browser can&rsquo;t draw the sea. <Link href="/plain">Read the plain version</Link></p>
-            : <div className="acts"><button className="go" disabled={!ready} onClick={() => go("lagoon")}>{ready ? <Fill>Set sail</Fill> : <><i style={{ transform: `scaleX(${0.03 + load * 0.97})` }} /><span>Raising the sails</span></>}</button><a href={LINKS.resume} target="_blank" rel="noreferrer">Résumé</a><a href={`mailto:${LINKS.email}`}>Email</a></div>}
+            : <div className="acts"><button className="go whitespace-nowrap" disabled={!ready} onClick={() => go("lagoon")}>{ready ? <Fill>Set sail</Fill> : <><i style={{ transform: `scaleX(${0.03 + load * 0.97})` }} /><span>Raising the sails</span></>}</button>{ready && !sound && <button className="quiet -mx-2 whitespace-nowrap max-[379px]:text-[0.84rem]" data-sound aria-label="Set sail with sound" onClick={() => { hear(true); go("lagoon"); }}>With sound</button>}<a href={LINKS.resume} target="_blank" rel="noreferrer">Résumé</a><a href={`mailto:${LINKS.email}`}>Email</a></div>}
         </section>
       )}
 
