@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import type { NextConfig } from "next";
 
 /** The world's files, each with a mark of what is in it. The mark goes in the address, so a changed file is a new address. */
-const DIRS = ["m", "t", "sky", "land", "a"];
+const DIRS = ["m", "t", "sky", "land", "a", "y"];
 const marks = Object.fromEntries(DIRS.flatMap((d) => readdirSync(`public/${d}`).map((f) => [`/${d}/${f}`, createHash("sha1").update(readFileSync(`public/${d}/${f}`)).digest("hex").slice(0, 8)])));
 
 const nextConfig: NextConfig = {

@@ -59,12 +59,12 @@ export const STOPS: Stop[] = [
     { title: "Agents", line: "LangGraph, MCP, retrieval and memory.", log: [{ head: "The longer list", body: ["RAG pipelines, LangChain, LangGraph, RLM, vector search, and models from Anthropic, OpenAI and Groq."] }] },
     { title: "Data", line: "ClickHouse, Postgres and Redis, on AWS and GCP.", log: [{ head: "The longer list", body: ["ClickHouse, PostgreSQL, MongoDB, Redis, Pinecone and Milvus.", "AWS (EC2, S3, SES, SQS, Lambda), GCP, Docker and Nginx. Airbyte and dbt for moving it all around."] }] },
   ] },
-  { id: "yard", label: "Design", place: "The Boatyard", line: "How a thing gets made before anyone sees it.", items: [
-    { title: "Keel first", line: "One sentence on what it is for. If I can't write it, I can't build it.", log: [{ head: "Seen in Melina Studio", body: ["\"Cursor for Canvas\" was the whole brief. So there is a canvas, there is somewhere to talk, and anything that was neither had to argue for its place."] }] },
-    { title: "Then the ribs", line: "Structure before style. What is on the screen, in what order, and what isn't.", log: [{ head: "Seen in Vindex", body: ["A lawyer needs the answer, then the proof, then the doubt. The page is in that order: the finding first, each source open at the passage that says so, and the weak point marked instead of hidden."] }] },
-    { title: "Then the planks", line: "Type, space, and every state. The empty one and the broken one too.", log: [{ head: "Seen in TVA", body: ["Its error is one line: where, how bad, which rule. When it can't check something, it has a separate answer for that, and gives the reason. The unhappy path got as much care as the happy one."] }] },
-    { title: "Paint last", line: "Colour and motion, once it already works in bare wood.", log: [{ head: "Seen here", body: ["This sea was grey boxes first. The camera, the order of the islands and the words were settled before anything was allowed to look nice."] }] },
-    { title: "The drawing table", line: "I draw portraits. It makes you fussy about two pixels.", log: [{ head: "Why it matters", body: ["I can take a product from the first sketch to the deployed system. Nothing gets lost in the handover, because there isn't one."] }] },
+  { id: "yard", label: "Design", place: "The Boatyard", line: "The parts nobody asked for.", items: [
+    { title: "A lake under the page", line: "Most footers hold links. This one has a moon and a dragon.", when: "TVA, the footer", href: "https://aryanshaw.github.io/TVA/", cta: "See it live" },
+    { title: "Shapes in the dark", line: "The page stays black, so your eye goes where the colour is.", when: "Melina Studio, the first screen", href: "https://melina.studio/", cta: "See it live" },
+    { title: "A logo in tiles", line: "The mark near the end of the page, built from hundreds of little squares.", when: "Vindex, above the footer", href: "https://www.vindexindia.com/", cta: "See it live" },
+    { title: "Keep scrolling", line: "There is a game at the bottom. Get him to the ship button before standup.", when: "oldguy, the footer", href: "https://aryanshaw.github.io/oldguy/", cta: "Play it" },
+    { title: "Two pixels", line: "I draw portraits. It makes you fussy about small things.", when: "Vindex, the headline", href: "https://www.vindexindia.com/", cta: "See it live" },
   ] },
   { id: "harbour", label: "Contact", place: "Lantern Harbour", line: "Someone left the light on.", links: [["Email", `mailto:${LINKS.email}`], ["X (Twitter)", LINKS.x], ["LinkedIn", LINKS.linkedin], ["GitHub", LINKS.github]], items: [
     { title: "Send word", line: "Bengaluru, and open to remote.", href: `mailto:${LINKS.email}`, cta: "Email me", href2: LINKS.x, cta2: "X (Twitter)", more: [["LinkedIn", LINKS.linkedin]] },
