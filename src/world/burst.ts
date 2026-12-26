@@ -10,7 +10,7 @@ export function near(o: THREE.Vector3, d: THREE.Vector3, a: THREE.Vector3, b: TH
   let s = den > 1e-6 ? cl((B * c2 - c1) / den) : 0; let t = Math.max(0, c2 + B * s); s = cl((t * B - c1) / A); t = Math.max(0, c2 + B * s); NEAR.t = t; NEAR.s = s; NEAR.miss = Math.hypot(wx + ux * s - d.x * t, wy + uy * s - d.y * t, wz + uz * s - d.z * t); return NEAR;
 }
 /** How far beside a thing the pointer may be and still mean it: more, the further off it is. */
-export const slack = (t: number) => 1 + t * 0.022;
+export const slack = (t: number) => 1.5 + t * 0.03;
 /** Where the line meets the limb's skin, or, if it only passes close, the skin nearest to it. If the eye has already seen exactly how far off the skin is, that is better. */
 export function skin(o: THREE.Vector3, d: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3, r: number, seen: number, out: THREE.Vector3) {
   const { t, s, miss } = near(o, d, a, b), cx = a.x + (b.x - a.x) * s, cy = a.y + (b.y - a.y) * s, cz = a.z + (b.z - a.z) * s; out.set(o.x + d.x * seen, o.y + d.y * seen, o.z + d.z * seen);
