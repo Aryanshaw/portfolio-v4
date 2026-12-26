@@ -71,6 +71,7 @@ export default function Voyage() {
           for (const [k, v] of [["--slip", slip], ["--at", q + 1], ["--over", over], ["--on", way > 0 ? Math.max(0, slip * 2) : 0], ["--back", way < 0 ? Math.max(0, -slip * 2) : 0]] as const) s.setProperty(k, v.toFixed(4));
         };
         if (process.env.NODE_ENV !== "production") (window as unknown as { __w: World }).__w = w;
+        canvas.current?.addEventListener("webglcontextlost", () => { if (gone) return; if (sessionStorage.getItem("lost")) return setDead(true); sessionStorage.setItem("lost", "1"); location.reload(); }); // the chip has dropped everything: begin again, once
         await w.load(setLoad);
         if (gone) return;
         w.start(); setReady(true);

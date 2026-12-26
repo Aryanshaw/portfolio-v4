@@ -24,7 +24,7 @@ npm run dev
 | `src/app/plain` | The same content as ordinary HTML. |
 | `tools/` | How the files in `public/` were made (Blender scripts, terrain, compression). |
 
-The page is always drawn at the screen's own resolution. The world behind it is drawn as large as the machine can hold at 60 frames a second, then rebuilt to full size with edge-aware upscaling (after AMD FSR 1, MIT). `?q=low` and `?q=high` force a tier. Phones get low by default.
+The page is always drawn at the screen's own resolution. The world behind it is drawn as large as the machine can hold at 60 frames a second, never under 2K on a capable one, and filled in to full size over a few frames, each point followed to where it was before: the ship with the ship, the water with the waves (`post.ts`). Pictures are packed into BC7 or ASTC on the graphics chip as they load (`squeeze.ts`), a quarter of their unpacked size. `?q=low` and `?q=high` force a tier. Phones get low by default.
 
 ## Credits
 

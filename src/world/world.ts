@@ -8,8 +8,8 @@ import { Land } from "./land";
 import { Lights } from "./lights";
 import { Sound } from "./sound";
 import { manager } from "./assets";
-import { breath, warm } from "./warm";
-import { updateLod } from "./kit";
+import { breath, pack, warm } from "./warm";
+import { distant, settle, updateLod } from "./kit";
 import { type MoodName } from "./moods";
 import { HALF, ISLES, isle, type IsleId } from "./layout";
 import type { Isle, Shot } from "./isles/common";
@@ -70,14 +70,15 @@ export class World {
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = THREE.PCFShadowMap;
     bakeNoise(this.r);
-    this.sky = new Sky(this.r, this.scene);
+    this.sky = new Sky(this.r, this.scene, hi);
     this.ocean = new Ocean(this.r, hi ? { n: 256, ang: 240, step: 0.032, wide: 4.6, reflScale: 0.36 } : { n: 128, ang: 190, step: 0.042, wide: 7, reflScale: 0.3 });
-    this.post = new Post(this.r, 0, hi);
+    this.post = new Post(this.r, 0, hi, this.ocean);
     this.scene.add(this.ocean.mesh, this.ship.root, this.bottle.root, this.wild.root); this.wild.thunder = () => this.sound.thunder(); this.ocean.stir = this.wild.stir;
     this.ocean.u.uBot.value = this.bottle.lie; this.lights = new Lights(this.scene, hi ? 5 : 3); this.hands = new Hands(this, halo(0xffa552, 1, 0.9));
     this.ocean.u.uLand.value = this.land.depth;
     this.land.sea = (id, x, z) => { const i = isle(id); return this.ocean.waves.height(i.x + x, i.z + z); };
     this.ocean.waves.ground = (x, z) => { for (const i of ISLES) if (Math.abs(x - i.x) < HALF && Math.abs(z - i.z) < HALF) return this.isles.has(i.id) ? this.land.at(i.id, x - i.x, z - i.z) : -60; return -60; };
+    settle(this.scene, false); // or it would tell everything under it, every frame, that it had moved
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
     this.resize();
@@ -87,7 +88,7 @@ export class World {
     manager.onProgress = (_u, a, b) => onProgress?.(a / b);
     await Promise.all([this.sky.load("gold"), this.ship.load(), this.crew().catch((e) => console.error(e))]); // she can sail without him
     this.sky.set("gold", "gold", 1);
-    await this.compile(this.scene);
+    await this.compile(this.scene); await pack(this.r, this.scene);
   }
   private compile(o: THREE.Object3D) { return this.r.compileAsync(o, this.cam, this.scene).catch(() => undefined); }
 
@@ -99,7 +100,7 @@ export class World {
     this.aboard = await captain("hat", -0.6, at(-0.6, 15.2), 15.2, Math.PI, body, at);
   }
   /** Brings the rest of the world in while the title is up, one island at a time. */
-  async loadRest() { void this.bottle.hand(); for (const i of ISLES) { if (this.dead) return; try { await this.loadIsle(i.id); } catch (e) { console.error(e); continue; } await new Promise((r) => setTimeout(r, 250)); if (i.id === "lagoon") { await this.wild.build(() => new Promise((r) => setTimeout(r, 30))); this.wild.root.traverse((o) => { if (o.layers.mask === 4) this.post.over.push(o); }); await this.compile(this.wild.root); await this.wild.warm(() => new Promise((r) => setTimeout(r, 40))); } } }
+  async loadRest() { void this.bottle.hand(); for (const i of ISLES) { if (this.dead) return; try { await this.loadIsle(i.id); } catch (e) { console.error(e); continue; } await new Promise((r) => setTimeout(r, 250)); if (i.id === "lagoon") { await this.wild.build(() => new Promise((r) => setTimeout(r, 30))); this.wild.root.traverse((o) => { if (o.layers.mask === 4) this.post.over.push(o); }); await this.compile(this.wild.root); await pack(this.r, this.wild.root, () => this.dead); await this.wild.warm(() => new Promise((r) => setTimeout(r, 40))); } } }
 
   loadIsle(id: IsleId) {
     let p = this.made.get(id);
@@ -112,7 +113,7 @@ export class World {
       const gone = () => this.dead; await breath(); this.sky.prime(isle(id).mood); for (const o of [ground, built.group]) await warm(this.r, this.scene, this.cam, o, gone); if (this.dead) return;
       (this.ocean.u.uLandBox.value as THREE.Vector4[])[n].set(ISLES[n].x, ISLES[n].z, 240, 0);
       this.scene.add(ground, built.group); built.group.traverse((o) => { if (o.layers.mask === 4) this.post.over.push(o); });
-      this.isles.set(id, built); this.sort(id, built.group); this.solid(id, built.group);
+      this.isles.set(id, built); this.sort(id, built.group); this.solid(id, built.group); settle(ground); settle(built.group);
     })()));
     return p;
   }
@@ -126,14 +127,15 @@ export class World {
       if (!e.geometry.boundingSphere) e.geometry.computeBoundingSphere(); let k = 1; if (e.isInstancedMesh) { k = 0; for (let i = 0; i < Math.min(e.count, 24); i++) { e.getMatrixAt(i, m); k = Math.max(k, v.setFromMatrixScale(m).x); } } else k = v.setFromMatrixScale(e.matrixWorld).x;
       const R = e.geometry.boundingSphere!.radius * k, n = (e.geometry.index?.count ?? 0) / 3; if (R < 2.1) list.push({ o, on: true });
       if (n > 1200 && (R < 0.9 || (e.isInstancedMesh && e.count > 15 && R < 3))) o.layers.disable(1); if (n > 2500 && R < 0.5) o.castShadow = false; // a lantern's every rivet, in a ripple or a shadow a hand wide
-    }); this.small.set(id, list);
+    }); this.small.set(id, list); void distant(g, 400, new Set(list.map((s) => s.o)), breath).then((f) => { if (this.dead) return; this.massed.set(id, f); if (this.away.get(id)) f(true); });
   }
-  private far(id: IsleId, d: number) { const f = d > (this.away.get(id) ? 400 : 430); if (f === !!this.away.get(id)) return; this.away.set(id, f); for (const s of this.small.get(id) ?? []) { if (f) { s.on = s.o.visible; s.o.visible = false; } else s.o.visible = s.on; } }
+  private massed = new Map<IsleId, (far: boolean) => void>();
+  private far(id: IsleId, d: number) { const f = d > (this.away.get(id) ? 400 : 430); if (f === !!this.away.get(id)) return; this.away.set(id, f); this.massed.get(id)?.(f); for (const s of this.small.get(id) ?? []) { if (f) { s.on = s.o.visible; s.o.visible = false; } else s.o.visible = s.on; } }
 
   resize() {
     const w = this.canvas.clientWidth || 1280, h = this.canvas.clientHeight || 720, hi = this.quality === "high", dpr = window.devicePixelRatio || 1;
-    // the page always gets the screen's own pixels; the world behind them is drawn as large as this machine can hold
-    const out = Math.min(dpr, hi ? 2 : 1.5, Math.sqrt((hi ? this.canvasMax : 1.6e6) / (w * h))), W = Math.floor(w * out), H = Math.floor(h * out), k = Math.min(1, Math.sqrt((hi ? this.canvasMax : 0.9e6) / (W * H))) * this.scale, iw = Math.round(W * k), ih = Math.round(H * k);
+    // the page always gets the screen's own pixels, up to five million of them; the world is drawn as large as this machine can hold, and filled in to that size over a few frames
+    const out = Math.min(dpr, 2, Math.sqrt((hi ? 5e6 : 1.6e6) / (w * h))), W = Math.floor(w * out), H = Math.floor(h * out), k = Math.min(1, Math.sqrt((hi ? 2e6 : 0.9e6) / (W * H)) * this.scale), iw = Math.round(W * k), ih = Math.round(H * k);
     U.uPx.value = 1 / ih;
     this.r.setPixelRatio(out); this.r.setSize(w, h, false);
     this.post.setSize(iw, ih, W, H); this.ocean.setSize(iw, ih);
@@ -155,7 +157,7 @@ export class World {
     const ready = this.loadIsle(id), wait = (s: number) => Promise.race([new Promise<void>((r) => setTimeout(r, s * 1000)), new Promise<void>((r) => (this.skipTo = r))]);
     const shut = async (rate: number) => { this.fadeTo = 0; this.fadeRate = quick || this.calm ? 9 : rate; while (this.fade > 0.05 && trip === this.trip && !this.dead) await new Promise((r) => setTimeout(r, 30)); };
     if (was === "isle" || was === "letter" || !sky) { await shut(3.4); if (trip !== this.trip) return; this.skyHold = false; if (sky || was === "isle") this.seaRoad(id); this.mist = 0.6; this.fadeTo = 1; this.fadeRate = 2.2; }
-    this.mistTo = 0.62; this.turning = true;
+    this.mistTo = 0.45; this.turning = true;
     if (!this.calm && !quick) await wait(was === "title" ? 4.4 : 3.6);
     await ready;
     if (trip !== this.trip) return;
@@ -167,7 +169,7 @@ export class World {
   /** Someone has seen enough open water. */
   skip() { this.skipTo?.(); }
   private seaRoad(id: IsleId) { // between the last island and the next, under full sail
-    this.size(this.sizes.get("sea") ?? this.usual);
+    this.size(this.sizes.get("sea") ?? this.first);
     const p = this.ship.root.position, b = isle(id), a = Math.atan2(b.x, -b.z); p.set(b.x * 0.42, 0, b.z * 0.42); this.ship.heading = a; this.ship.speed = this.ship.throttle = 12; this.move = 1; this.shotAt = this.t;
   }
   private moor(id: IsleId) {
@@ -234,16 +236,16 @@ export class World {
     this.fadeTo = 0;
     setTimeout(() => { // clear of the reef, bow to open water
       if (t !== this.trip) return; const c = isle(id), m = this.isles.get(id)!.moor, d = Math.hypot(m.x, m.z) || 1, k = 285 / d;
-      s.root.position.set(c.x + m.x * k, 0, c.z + m.z * k); s.heading = Math.atan2(m.x, -m.z); s.speed = 9; s.rudder = 0; this.size(this.sizes.get("sea") ?? this.usual); cast();
+      s.root.position.set(c.x + m.x * k, 0, c.z + m.z * k); s.heading = Math.atan2(m.x, -m.z); s.speed = 9; s.rudder = 0; this.size(this.sizes.get("sea") ?? this.first); cast();
     }, 900);
   }
   /** Leans over the side and fishes it out. */
   letter() {
     if (this.state.mode === "letter") return; const t = ++this.trip, far = this.state.mode === "isle" || this.state.mode === "voyage", s = this.ship;
     this.set({ mode: "letter", isle: null, item: -1, near: null }); this.fadeTo = 0; this.mistTo = 0; this.turning = false; this.fadeRate = far ? 3.4 : 5;
-    setTimeout(() => { if (t !== this.trip) return; if (far) { s.root.position.set(0, 0, 0); s.heading = 0.9; this.size(this.sizes.get("sea") ?? this.usual); } s.speed = Math.min(s.speed, 2); const p = s.root.position; this.bottle.root.position.set(p.x + 21, 0, p.z + 40); void this.bottle.ink().then(() => { if (t !== this.trip) return; this.shotAt = this.t; this.fadeTo = 1; }); }, far ? 900 : 700);
+    setTimeout(() => { if (t !== this.trip) return; if (far) { s.root.position.set(0, 0, 0); s.heading = 0.9; this.size(this.sizes.get("sea") ?? this.first); } s.speed = Math.min(s.speed, 2); const p = s.root.position; this.bottle.root.position.set(p.x + 21, 0, p.z + 40); void this.bottle.ink().then(() => { if (t !== this.trip) return; this.shotAt = this.t; this.fadeTo = 1; }); }, far ? 900 : 700);
   }
-  home() { this.trip++; this.fadeTo = 0; this.mistTo = 0; this.turning = false; this.fadeRate = 3.4; const t = this.trip; setTimeout(() => { if (t !== this.trip) return; const s = this.ship; s.root.position.set(0, 0, 0); s.heading = 0.9; s.speed = s.throttle = 3.2; this.yaw = this.yawV = 0; this.shotAt = this.t; this.move = 1; this.fadeTo = 1; this.size(this.sizes.get("sea") ?? this.usual); this.set({ mode: "title", isle: null, item: -1, near: null }); }, 900); }
+  home() { this.trip++; this.fadeTo = 0; this.mistTo = 0; this.turning = false; this.fadeRate = 3.4; const t = this.trip; setTimeout(() => { if (t !== this.trip) return; const s = this.ship; s.root.position.set(0, 0, 0); s.heading = 0.9; s.speed = s.throttle = 3.2; this.yaw = this.yawV = 0; this.shotAt = this.t; this.move = 1; this.fadeTo = 1; this.size(this.sizes.get("sea") ?? this.first); this.set({ mode: "title", isle: null, item: -1, near: null }); }, 900); }
   /** The picture is pulled round by hand. At sea and in the opening shot you swing round the ship; ashore you turn your head where you stand, all the way round if you like. */
   drag(dx: number, dy: number) {
     const m = this.state.mode; if (m === "voyage" || m === "letter") return;
@@ -353,7 +355,7 @@ export class World {
     } else if (m === "sail") {
       if (!this.gaze.held) this.yaw += this.yawV * dt * 60; this.yawV *= Math.exp(-(this.gaze.held ? 14 : 5) * dt); if (Math.abs(this.steer) + this.keys.size > 0 && !this.wild.look) this.yaw = damp(this.yaw, 0, 0.7, dt);
       const L = this.wild.look; if (L && Math.abs(this.yawV) < 0.004) { const q = turn(s.heading, Math.atan2(L.x - p.x, -(L.z - p.z))); this.yaw = damp(this.yaw, clamp(q - Math.sign(q) * (this.cam.aspect < 1 ? 0.4 : 0.8), -1.7, 1.7), 1.1, dt); } // turn to look, keeping our own masts out of the way
-      const a = s.heading + this.yaw + Math.PI, d = 58 * narrow * (this.zoom = damp(this.zoom, this.reach, 5, dt)), c = Math.cos(this.pitch); wantP.set(p.x + Math.sin(a) * d * c, 5 + Math.sin(this.pitch) * d, p.z - Math.cos(a) * d * c); wantL.set(p.x + s.fx * 16, 11, p.z + s.fz * 16); n.fov = damp(n.fov, 46 + s.speed * 0.3, 1.5, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 3;
+      const a = s.heading + this.yaw + Math.PI, d = 58 * narrow * (this.zoom = damp(this.zoom, this.reach, 5, dt)), c = Math.cos(this.pitch); wantP.set(p.x + Math.sin(a) * d * c, 5 + Math.sin(this.pitch) * d, p.z - Math.cos(a) * d * c); wantL.set(p.x + s.fx * 16, 11, p.z + s.fz * 16); if (narrow === 1) { const o = d * 0.27; this.tr.set(-Math.cos(a) * o, 0, -Math.sin(a) * o); wantP.add(this.tr); wantL.add(this.tr); } /* she keeps to the left, or her own sails would hide where she is going */ n.fov = damp(n.fov, 46 + s.speed * 0.3, 1.5, dt); n.dof = 0; stiff = T < 0.1 ? 1e3 : 3;
     } else if (m === "voyage") { // two set-ups: close along the hull, then wide off the bow
       if (T < 2.1) { sh(-27, 17, 5.2, wantP); sh(30, -3, 9, wantL); n.fov = damp(n.fov, 50, 3, dt); } else { sh(58, 30, 2.6, wantP); sh(0, 0, 11, wantL); n.fov = damp(n.fov, 34, 30, dt); }
       stiff = T < 0.1 || (T > 2.1 && T < 2.2) ? 1e3 : 4; n.dof = 0;
@@ -466,7 +468,7 @@ export class World {
     updateLod(cam.position);
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; // once, for the mirror and the picture both
     this.sky.dome.visible = ocean.mesh.visible = false;
-    ocean.reflect(scene, cam, this.scale < 0.6 && !!(this.blink ^= 1) && this.fade > 0.99 && this.t - this.shotAt > 0.1);
+    ocean.reflect(scene, cam, !!(this.blink ^= 1) && this.fade > 0.99 && this.t - this.shotAt > 0.1);
     this.sky.dome.visible = ocean.mesh.visible = true;
     r.shadowMap.autoUpdate = false; const s = this.ship, rest = this.state.mode === "isle" && !/yard|pages|fort/.test(this.state.isle!) && !this.hold && this.move >= 1 && this.fade > 0.99 && (s.speed < 0.25 || !s.root.visible) && this.radius === this.lastR && !this.gaze.x;
     r.shadowMap.needsUpdate = !rest || ++this.beat % 3 === 0; this.lastR = this.radius; // every frame while anything is under way, or a hull moves past its own shadow and goes dark; at anchor nothing gets far in three, except the shadows of a whole wood under a low sun
@@ -478,31 +480,36 @@ export class World {
   }
 
   /**
-   * Two sizes, two rhythms. A place that can't keep up at the usual size is tried once at the small one. If that isn't enough either
-   * it goes back to the good picture at an even thirty: every frame held as long as the last looks smoother than sixty with holes in it.
-   * A screen already held to thirty by a battery saver gains nothing from any of this, and is left alone.
+   * The picture is drawn as large as nearly sixty frames a second allows. Each place starts at the size the last one settled on, goes a step down
+   * when twice running it can't keep up, and a step up when it has time to spare. It stops at 2K: under that a sharp picture at an even thirty, every
+   * frame held as long as the last, looks better than a blurred one at more. Only a machine too weak for even that goes on down. And nothing is settled
+   * for good: whatever kept the machine busy a moment ago may be over, so a smaller size is questioned again and again.
    */
   private judge(gap: number) {
     const k = this.state.mode === "isle" ? this.state.isle! : "sea";
     if (this.fade < 0.95 || gap > 250 || this.isles.size < ISLES.length || document.hidden) return; // unpacking isn't sailing
-    if (k !== this.place) { this.place = k; this.gaps.length = 0; this.twice = false; this.half = this.halves.has(k); }
-    const g = this.gaps; if (this.sizes.has(k)) return; g.push(gap); if (g.length < 110) return;
-    const v = g.slice(40), mean = v.reduce((a, b) => a + b, 0) / v.length, slow = v.filter((x) => x > 21).length / v.length; g.length = 0; // the first second still belongs to whatever has just been unpacked or changed
-    const small = this.scale < this.least + 0.01;
-    if (slow < (small ? 0.16 : 0.1)) { this.sizes.set(k, this.scale); if (small) this.first = this.least; } // what one island needed, the next will too: nobody has to watch it found out again
-    else if (small && !this.twice) this.twice = true; // one bad stretch may be anything: ask again before giving up on sixty
-    else if (!small) this.size(this.least);
-    else { this.first = this.least; this.sizes.set(k, mean > 40 ? this.least : this.usual); this.size(this.sizes.get(k)!); if (mean < 31) { this.halves.add(k); this.half = true; } }
+    if (k !== this.place) { this.place = k; this.gaps.length = this.slow = 0; this.tried = false; this.half = this.halves.has(k); }
+    const g = this.gaps, R = this.steps, i = R.findIndex((x) => x < this.scale + 0.01), last = i >= (this.weak || this.quality === "low" ? R.length - 1 : 3), h = this.hope.get(k) ?? { till: 0, wait: 6 }; this.hope.set(k, h);
+    if (this.half) { if (this.t < h.till) return; this.half = false; this.halves.delete(k); g.length = 0; } // held to thirty: see whether that is still needed
+    g.push(gap); if (g.length < 100) return;
+    const v = g.slice(40), mean = v.reduce((a, b) => a + b, 0) / v.length, tried = this.tried; g.length = 0; this.tried = false; // the first moments still belong to whatever has just been unpacked or changed
+    const to = (n: number) => this.size(R[n]), keep = (n: number) => { this.first = R[n]; this.sizes.set(k, R[n]); }; // what one island needed, the next will too: nobody has to watch it found out again
+    if (mean < (last ? 24 : 18.6)) { this.slow = 0; keep(i); if (i < 4 && mean < 18.6) this.weak = false; if (tried) h.wait = 6; if (mean < 18 && i > 0 && this.t > h.till) { this.tried = true; to(i - 1); } return; }
+    if (tried) { h.wait = Math.min(90, h.wait * 2); h.till = this.t + h.wait; to(i + 1); return; } // not yet: ask again, a little later each time
+    if (++this.slow < 2) return; this.slow = 0; h.till = this.t + h.wait; // one bad moment is not a slow machine
+    if (last && mean > 36 && i === 3 && !this.able) this.weak = true; if (!last || (this.weak && i < R.length - 1)) { to(i + 1); keep(i + 1); } else if (mean < 34) { this.half = true; this.halves.add(k); }
   }
-  private twice = false; private usual = 0.75; private first = 0.75; private half = false; private halves = new Set<string>(); private odd = false;
-  private get least() { return this.quality === "high" ? 0.48 : 0.75; }
+  private tried = false; private slow = 0; private hope = new Map<string, { till: number; wait: number }>();
+  private first = 1.22; private half = false; private halves = new Set<string>(); private odd = false; private weak = false; private able = false;
+  private get steps() { return this.quality === "low" ? [1, 0.87, 0.75] : [1.58, 1.38, 1.22, 1.1, 0.9, 0.74]; } // of a two-megapixel picture, a side: 5, 3.8, 3 and 2.4 million pixels, and two more for a machine that proves too weak for those
   private time() { // the GPU's own time for a frame, since a screen only ever shows 16.7
     const gl = this.r.getContext(), px = new Uint8Array(4), go = () => { this.step(1 / 60); this.draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
-    this.size(this.usual); go(); go(); let best = 99; for (let i = 0; i < 4; i++) { const t = performance.now(); go(); best = Math.min(best, performance.now() - t); }
-    this.usual = this.quality === "low" ? (best < 14 ? 1 : 0.8) : best < 7 ? 0.85 : 0.75; this.canvasMax = best < 7 ? 3.2e6 : 2e6; this.scale = this.first = this.usual; this.resize();
+    { const e = gl.getExtension("WEBGL_debug_renderer_info"); this.able = /Apple M\d|RTX|Radeon RX/.test(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); } // chips that draw 2K without trouble: if one of them can't, something else is keeping it busy, and that passes
+    this.size(0.75); go(); go(); let best = 99; for (let i = 0; i < 4; i++) { const t = performance.now(); go(); best = Math.min(best, performance.now() - t); }
+    this.first = this.quality === "low" ? (best < 14 ? 1 : 0.87) : best < 5 ? 1.58 : best < 8 ? 1.38 : best < 24 ? 1.22 : 1.1; this.scale = this.first; this.resize();
   }
   private size(v: number) { if (Math.abs(v - this.scale) > 0.01) { this.scale = v; this.resize(); } }
-  private canvasMax = 2e6; private gaps: number[] = []; private sizes = new Map<string, number>(); private place = "";
+  private gaps: number[] = []; private sizes = new Map<string, number>(); private place = "";
 
   start() {
     const f = (now: number) => {

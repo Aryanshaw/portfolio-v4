@@ -87,7 +87,7 @@ export class Bottle {
   /** Where it lies in the water and which way it points, for the sea to answer. */
   lie = new THREE.Vector4(1e6, 1e6, 1, 0);
   private u: Record<string, THREE.IUniform> = { ...U, uAx: { value: new THREE.Vector3() }, uSeaAt: { value: new THREE.Vector3() }, uMid: { value: new THREE.Vector2() } };
-  private tex = canvasTexture(W, H, (c) => sheet(c)); private inked = false;
+  private tex = Object.assign(canvasTexture(W, H, (c) => sheet(c)), { userData: { live: true } }); private inked = false;
   private m = new THREE.Matrix4(); private x = new THREE.Vector3(); private z = new THREE.Vector3(); private q = new THREE.Quaternion();
   constructor() {
     const shell = new THREE.LatheGeometry(PROFILE.map(([x, y]) => V(x, y)), 34), p = shell.getAttribute("position");

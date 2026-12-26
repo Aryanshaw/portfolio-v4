@@ -40,9 +40,18 @@ export function model(name: string): Promise<THREE.Group> {
   return p;
 }
 
+const pictures = new Map<string, THREE.Texture>(), coming = new Set<Promise<void>>();
+// bitmaps, not <img>: they unpack off the page's own thread, and can be let go of the moment the chip has them
+const bitmaps = new THREE.ImageBitmapLoader(manager).setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+/** Every picture asked for so far is here, or has failed. */
+export const arrived = () => Promise.all(coming);
+/** One picture as a texture, once it is here. */
+export async function picture(url: string, t = new THREE.Texture()) { t.image = await bitmaps.loadAsync(url); t.flipY = false; t.needsUpdate = true; return t; }
+/** A tiling picture. The same one wherever it is asked for. */
 export function texture(url: string, srgb = false) {
-  const t = new THREE.TextureLoader(manager).load(url);
+  const k = url + srgb, had = pictures.get(k); if (had) return had;
+  const t = Object.assign(new THREE.Texture(), { userData: { solid: true } }), p: Promise<void> = picture(url, t).catch((e) => console.error(e)).then(() => void coming.delete(p)); coming.add(p);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  pictures.set(k, t); return t;
 }

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { U, SKY, RAW_NOISE as NOISE, blit, pass } from "./shared";
 import type { Mood } from "./moods";
+import type { Ocean } from "./ocean";
+import { LENGTHS } from "./waves";
 
 // ACES filmic: the fitted RRT and ODT by Stephen Hill
 const ACES = `vec3 aces(vec3 c){ const mat3 I=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), O=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
@@ -12,7 +14,7 @@ export class Post {
   private mips: THREE.WebGLRenderTarget[] = [];
   private rays: THREE.WebGLRenderTarget[] = [];
   private ao: THREE.WebGLRenderTarget[] = [];
-  private dofRT!: THREE.WebGLRenderTarget; private dof2?: THREE.WebGLRenderTarget;
+  private dofRT?: THREE.WebGLRenderTarget; private dof2?: THREE.WebGLRenderTarget;
   private down = pass(`out vec4 o; uniform sampler2D s; uniform vec2 px; uniform float first, ex;
     // only what is brighter than the film can hold gets to glow
     vec3 T(vec2 q){ vec3 c=texture(s,vUv+q*px).rgb; if(first>.5){ c=min(c,vec3(40.)); float m=max(c.r,max(c.g,c.b)); c*=smoothstep(.75,3.,m*ex)/(1.+m*.05); } return c; }
@@ -82,20 +84,31 @@ export class Post {
    * Every frame is drawn a fraction of a pixel away from the last one and laid over the ones before, each point followed back to
    * where it stood. A rope a third of a pixel wide comes out whole, leaves stop sparkling, and a smaller picture fills in to the screen's own size.
    */
-  private mTaa = pass(`out vec4 o; uniform sampler2D s,h; uniform highp sampler2D z; uniform vec2 jit; uniform mat4 back,toHull,hullBack; uniform float cut;
+  /** How far each point of today's picture lets the older ones differ: the darkest and lightest of its neighbourhood, or, away from any edge, what the average and spread of it say. */
+  private mBox = pass(`layout(location=0) out vec4 A; layout(location=1) out vec4 B; uniform sampler2D s; uniform highp sampler2D z;
+    vec3 Y(vec3 c){ return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); }
+    void main(){ ivec2 p=ivec2(gl_FragCoord.xy),M=textureSize(s,0)-1; vec3 m=vec3(0.),v=m,lo=vec3(9.),hi=vec3(-9.); float near=1.,away=0.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ ivec2 g=clamp(p+ivec2(x,y),ivec2(0),M); vec3 c=Y(texelFetch(s,g,0).rgb); m+=c; v+=c*c; lo=min(lo,c); hi=max(hi,c); float d=texelFetch(z,g,0).r; near=min(near,d); away=max(away,d); }
+      m/=9.; v=sqrt(max(v/9.-m*m,0.))*1.25+.004; lo-=.002; hi+=.002; if((1.-near)<=(1.-away)*1.12){ lo=max(lo,m-v); hi=min(hi,m+v); } // the edge of something, or a rope, may be one pixel in nine: the average would rub it out
+      A=vec4(lo+vec3(0.,.5,.5),1.); B=vec4(hi+vec3(0.,.5,.5),1.); }`, { s: { value: null }, z: { value: null } }); private box!: THREE.WebGLRenderTarget;
+  private mTaa = pass(`out vec4 o; uniform float H; uniform sampler2D s,h,lo,hi; uniform highp sampler2D z; uniform vec2 jit; uniform mat4 back,toHull,hullBack,inv,was; uniform float cut; uniform vec3 eye; uniform sampler2D d0,d1,e0,e1,k0,k1; uniform vec4 w0,w1;
+    float K(sampler2D k,vec4 w,vec2 x){ vec2 q=(x-w.xy)/w.z+.5; return max(abs(q.x-.5),abs(q.y-.5))<.49?textureLod(k,q,0.).g:0.; }
+    // water is carried up, down and along by the waves: find which water this is, and where it was
+    vec4 sea(vec4 n,vec4 b,float near_){ vec4 w=inv*n; vec3 p=w.xyz/w.w; if(abs(p.y)>8.||distance(p,eye)>320.) return b; vec2 x=p.xz; vec3 d=vec3(0.);
+      for(int i=0;i<2;i++){ d=textureLod(d0,x/${LENGTHS[0].toFixed(2)}+H,0.).xyz+textureLod(d1,x/${LENGTHS[1].toFixed(2)}+H,0.).xyz; x=p.xz-d.xz; } d.y+=K(k1,w1,x); if(abs(d.y-p.y)>near_) return b;
+      vec3 e=textureLod(e0,x/${LENGTHS[0].toFixed(2)}+H,0.).xyz+textureLod(e1,x/${LENGTHS[1].toFixed(2)}+H,0.).xyz; e.y+=K(k0,w0,x); return was*vec4(p+e-d,1.); }
     vec3 Y(vec3 c){ return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); } vec3 R(vec3 c){ return vec3(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z); }
     vec3 old(vec2 uv,vec2 S){ vec2 p=uv*S,c=floor(p-.5)+.5,f=p-c,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2,a=(c-1.)/S,b=(c+w2/w)/S,d=(c+2.)/S; // Catmull-Rom, so what is carried over isn't softened a little more each time
       vec4 q=vec4(texture(h,vec2(b.x,a.y)).rgb,1.)*w.x*w0.y+vec4(texture(h,vec2(a.x,b.y)).rgb,1.)*w0.x*w.y+vec4(texture(h,b).rgb,1.)*w.x*w.y+vec4(texture(h,vec2(d.x,b.y)).rgb,1.)*w3.x*w.y+vec4(texture(h,vec2(b.x,d.y)).rgb,1.)*w.x*w3.y; return max(q.rgb/q.a,0.); }
-    void main(){ vec2 S=vec2(textureSize(s,0)), q=(vUv+jit)*S; ivec2 p=ivec2(floor(q)), M=ivec2(S)-1; vec2 f=q-vec2(p)-.5;
-      vec3 a=vec3(0.),m=a,v=a,lo=vec3(9.),hi=vec3(-9.); float W=0.,near=1.;
-      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ ivec2 g=clamp(p+ivec2(x,y),ivec2(0),M); vec3 c=Y(texelFetch(s,g,0).rgb); vec2 d=vec2(x,y)-f; float w=exp(-2.6*dot(d,d)); a+=c*w; W+=w; m+=c; v+=c*c; lo=min(lo,c); hi=max(hi,c); if((x+y&1)==0) near=min(near,texelFetch(z,g,0).r); }
-      a/=W; m/=9.; v=sqrt(max(v/9.-m*m,0.));
-      vec4 n=vec4(vUv*2.-1.,near*2.-1.,1.), l=toHull*n; l/=l.w; vec4 b=(abs(l.x)<9.&&l.y>.4&&l.y<34.&&abs(l.z)<27.?hullBack:back)*n; vec2 u=b.xy/b.w*.5+.5; // she carries her own picture with her
+    void main(){ vec2 S=vec2(textureSize(s,0)), q=(vUv+jit)*S; ivec2 p=ivec2(floor(q)), M=ivec2(S)-1; vec2 f=q-vec2(p)-.5; ivec2 g=ivec2(f.x<0.?-1:1,f.y<0.?-1:1);
+      vec3 a=vec3(0.); float W=0.,near=1.; for(int i=0;i<4;i++){ ivec2 k=ivec2(i&1,i>>1)*g; vec2 d=vec2(k)-f; float w=exp(-2.6*dot(d,d)); a+=Y(texelFetch(s,clamp(p+k,ivec2(0),M),0).rgb)*w; W+=w; } a/=W;
+      for(int i=0;i<5;i++) near=min(near,texelFetch(z,clamp(p+(i==0?ivec2(0):i==1?ivec2(1,0):i==2?ivec2(-1,0):i==3?ivec2(0,1):ivec2(0,-1)),ivec2(0),M),0).r);
+      vec4 n=vec4(vUv*2.-1.,near*2.-1.,1.), l=toHull*n; l/=l.w; bool her=abs(l.x)<14.&&l.y>.4&&l.y<46.&&abs(l.z)<31.; vec4 b=(her?hullBack:back)*n; if(cut<.5) b=sea(n,b,her?.12:.3); vec2 u=b.xy/b.w*.5+.5; // she carries her own picture with her
       if(cut>.5||b.w<=0.||u!=clamp(u,0.,1.)){ o=vec4(R(a),1.); return; }
-      float age=texture(h,u).a; vec2 T=vec2(textureSize(h,0)); float move=length((u-vUv)*T);
-      vec3 c=Y(old(u,T)), e=v*mix(1.6,1.,min(1.,move*.25))+.004, A=max(lo-.002,m-e), B=min(hi+.002,m+e), mid=(A+B)*.5, ext=(B-A)*.5, k=abs((c-mid)/ext); float far=max(k.x,max(k.y,k.z)); if(far>1.) c=mid+(c-mid)/far; // only as far from today's picture as today's picture allows
+      float age=texture(h,u).a; vec2 T=vec2(textureSize(h,0)); float move=length((u-vUv)*T); p=clamp(p,ivec2(0),M);
+      vec3 c=Y(old(u,T)), A=texelFetch(lo,p,0).rgb-vec3(0.,.5,.5), B=texelFetch(hi,p,0).rgb-vec3(0.,.5,.5), mid=(A+B)*.5, ext=(B-A)*.5+1e-4, k=abs((c-mid)/ext); float far=max(k.x,max(k.y,k.z)); if(far>1.) c=mid+(c-mid)/far; // only as far from today's picture as today's picture allows
       float near_=exp(-2.6*dot(f,f)), w=max(1./(age+1.),mix(.045,.1,min(1.,move*.1))*(.35+.65*near_)); o=vec4(R(mix(c,a,w)),min(age+1.,24.)); }`,
-    { s: { value: null }, h: { value: null }, z: { value: null }, jit: { value: new THREE.Vector2() }, back: { value: new THREE.Matrix4() }, toHull: { value: new THREE.Matrix4() }, hullBack: { value: new THREE.Matrix4() }, cut: { value: 1 } });
+    { s: { value: null }, lo: { value: null }, hi: { value: null }, h: { value: null }, z: { value: null }, jit: { value: new THREE.Vector2() }, back: { value: new THREE.Matrix4() }, toHull: { value: new THREE.Matrix4() }, hullBack: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, was: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, H: { value: 0 }, cut: { value: 1 } });
   /** To the screen: a touch of edge (AMD RCAS, MIT) and film grain. */
   private mOut = pass(`out vec4 o; uniform sampler2D s; uniform float t,k; ${NOISE}
     void main(){ ivec2 p=ivec2(gl_FragCoord.xy),M=textureSize(s,0)-1;
@@ -128,20 +141,21 @@ export class Post {
   /** 1 when the lens is under the surface, and the colour down there. */
   under = 0; water = new THREE.Color();
 
-  constructor(private r: THREE.WebGLRenderer, public samples: number, private rich: boolean) {}
+  constructor(private r: THREE.WebGLRenderer, public samples: number, private rich: boolean, ocean: Ocean) { Object.assign(this.mTaa.uniforms, ocean.moved); this.mTaa.uniforms.H.value = 0.5 / ocean.waves.n; }
 
   setSize(w: number, h: number, W: number, H: number) {
-    [this.small, this.scene, this.dofRT, this.dof2, ...this.rays, ...this.ao, ...this.mips].forEach((t) => t?.dispose());
+    [this.small, this.box, this.scene, this.dofRT, this.dof2, ...this.rays, ...this.ao, ...this.mips].forEach((t) => t?.dispose());
     this.small = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.box = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     if (this.hist[0]?.width !== W || this.hist[0].height !== H) { this.hist.forEach((t) => t.dispose()); this.hist = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false })); this.fresh = true; } // kept when only the drawing size changes, so nobody sees it change
     const z = new THREE.DepthTexture(w, h, THREE.FloatType);
     const small = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } as const; // as bright as half floats, in half the memory
     this.scene = new THREE.WebGLRenderTarget(w, h, { ...small, samples: this.samples, depthTexture: z });
-    this.dofRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
-    this.dof2 = undefined; // only made where the lens is ever open
+    this.dofRT = this.dof2 = undefined; // only made where the lens is ever open
     const raw = { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const;
-    this.rays = [0, 1].map(() => new THREE.WebGLRenderTarget(this.rich ? w >> 2 : 4, this.rich ? h >> 2 : 4, { type: THREE.HalfFloatType, ...raw }));
-    this.ao = [0, 1].map(() => new THREE.WebGLRenderTarget(this.rich ? w >> 1 : 4, this.rich ? h >> 1 : 4, { type: THREE.HalfFloatType, format: THREE.RGFormat, ...raw }));
+    const soft = Math.min(1, Math.sqrt(2e6 / (w * h))), a = w * soft, b = h * soft; // haze and soft shade gain nothing past what a two-megapixel picture gives them
+    this.rays = [0, 1].map(() => new THREE.WebGLRenderTarget(this.rich ? a >> 2 : 4, this.rich ? b >> 2 : 4, { type: THREE.HalfFloatType, ...raw }));
+    this.ao = [0, 1].map(() => new THREE.WebGLRenderTarget(this.rich ? a >> 1 : 4, this.rich ? b >> 1 : 4, { type: THREE.HalfFloatType, format: THREE.RGFormat, ...raw }));
     this.mips = [];
     for (let i = 0; i < 7; i++) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); this.mips.push(new THREE.WebGLRenderTarget(w, h, { ...small, depthBuffer: false })); }
   }
@@ -153,7 +167,7 @@ export class Post {
     if (this.dof > 0.001) {
       const u = this.mDof.uniforms;
       u.s.value = src; u.z.value = z; u.px.value.set(1 / this.scene.width, 1 / this.scene.height).multiplyScalar(this.scene.height / 900); u.focus.value = this.focus; u.amt.value = this.dof; u.near.value = cam.near; u.far.value = cam.far;
-      blit(r, this.mDof, this.dofRT);
+      this.dofRT ??= new THREE.WebGLRenderTarget(this.scene.width, this.scene.height, { type: THREE.HalfFloatType, depthBuffer: false }); blit(r, this.mDof, this.dofRT);
       this.dof2 ??= new THREE.WebGLRenderTarget(this.scene.width, this.scene.height, { type: THREE.HalfFloatType, depthBuffer: false }); this.mDof2.uniforms.s.value = this.dofRT.texture; this.mDof2.uniforms.px.value.copy(u.px.value); blit(r, this.mDof2, this.dof2);
       src = this.dof2.texture;
     }
@@ -182,10 +196,11 @@ export class Post {
     // where each point was a frame ago, for the world and for the ship, which moves through it
     const q = this.mTaa.uniforms, now = this.hist[(this.hi ^= 1)], e = cam.projectionMatrix.elements, d = cam.getWorldDirection(this.v);
     if (d.dot(this.look) < 0.9 || cam.position.distanceToSquared(this.eye) > 16) this.fresh = true; this.look.copy(d); this.eye.copy(cam.position);
-    this.inv.copy(this.vp).invert(); q.back.value.multiplyMatrices(this.was, this.inv); const M = q.toHull.value.copy(ship.matrixWorld).invert().multiply(this.inv); q.hullBack.value.multiplyMatrices(this.was, this.body).multiply(M); this.was.copy(this.vp); this.body.copy(ship.matrixWorld);
+    this.inv.copy(this.vp).invert(); q.back.value.multiplyMatrices(this.was, this.inv); q.inv.value.copy(this.inv); q.was.value.copy(this.was); q.eye.value.copy(cam.position); const M = q.toHull.value.copy(ship.matrixWorld).invert().multiply(this.inv); q.hullBack.value.multiplyMatrices(this.was, this.body).multiply(M); this.was.copy(this.vp); this.body.copy(ship.matrixWorld);
+    this.mBox.uniforms.s.value = this.small.texture; this.mBox.uniforms.z.value = z; blit(r, this.mBox, this.box); q.lo.value = this.box.textures[0]; q.hi.value = this.box.textures[1];
     q.s.value = this.small.texture; q.z.value = z; q.h.value = this.hist[this.hi ^ 1].texture; q.cut.value = this.fresh ? 1 : 0; this.fresh = false; blit(r, this.mTaa, now);
     e[8] = this.e8; e[9] = this.e9; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-    const u = this.mOut.uniforms; u.s.value = now.texture; u.k.value = this.small.width < now.width * 0.6 ? 0.9 : 0.6; blit(r, this.mOut, null);
+    const u = this.mOut.uniforms; u.s.value = now.texture; u.k.value = 0.88; blit(r, this.mOut, null);
     // rain falls too fast to leave anything behind in the last frames, so it goes on top
     const over = this.over.filter((o) => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return this.bank < 0.02; }); if (over.length) { const auto2 = r.autoClear, mask = cam.layers.mask; r.autoClear = false; cam.layers.set(2); for (const o of over) r.render(o, cam); cam.layers.mask = mask; r.autoClear = auto2; }
   }

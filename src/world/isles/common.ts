@@ -84,11 +84,13 @@ export function halo(color: number, size: number, power = 1) {
   s.scale.setScalar(size); s.renderOrder = 8;
   return s;
 }
+const wick = () => canvasTexture(32, 64, (c) => { for (let i = 0; i < 40; i++) { const k = i / 39, w = 13 * Math.sin(Math.PI * Math.pow(k, 0.55)) + 0.5, g = c.createRadialGradient(16, 58 - k * 52, 0, 16, 58 - k * 52, w); g.addColorStop(0, `rgba(255,${235 - 70 * k},${170 - 110 * k},.5)`); g.addColorStop(1, "rgba(255,120,20,0)"); c.fillStyle = g; c.fillRect(0, 0, 32, 64); } });
+let ft: THREE.Texture | undefined;
 export function lamp(color: number, intensity: number, dist: number, size = 1.6) {
-  const g = new THREE.Group(), l = new Flame(color, intensity, dist), h = halo(color, size * 1.5, 0.85);
-  h.layers.enable(1); g.add(l, h);
-  g.userData.flicker = (t: number, k = 1) => { const f = 0.96 + 0.04 * Math.sin(t * 4.1 + l.id) * Math.sin(t * 2.3 + l.id * 2); // breathes, never blinks
-    l.intensity = intensity * f * k; h.material.opacity = f * k; };
+  const g = new THREE.Group(), l = new Flame(color, intensity, dist), h = halo(color, size * 1.5, 0.85), f = new THREE.Sprite(new THREE.SpriteMaterial({ map: (ft ??= wick()), color: new THREE.Color(1, 0.86, 0.62).multiplyScalar(3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  f.scale.set(0.055 * size, 0.13 * size, 1); f.renderOrder = 9; h.layers.enable(1); g.add(l, h, f);
+  const f2 = f; g.userData.flicker = (t: number, k = 1) => { const f = 0.96 + 0.04 * Math.sin(t * 4.1 + l.id) * Math.sin(t * 2.3 + l.id * 2); // breathes, never blinks
+    l.intensity = intensity * f * k; h.material.opacity = f * k; f2.scale.y = 0.13 * size * (0.9 + 0.16 * Math.sin(t * 7.3 + l.id) * Math.sin(t * 4.1 + l.id * 3)); f2.material.opacity = Math.min(1, k); };
   return g;
 }
 export { U };

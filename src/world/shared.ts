@@ -43,7 +43,7 @@ uniform vec3 uSkyTintA; uniform vec3 uSkyTintB; uniform float uFlash;
 vec3 skyDecode(vec3 c){ return (exp2(c*7.592457)-1.)/8.; }
 vec3 skyTex(sampler2D t, vec3 d, float rot, float lod){
   vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5+rot, clamp(asin(clamp(d.y,0.,1.))*.63661977,.0015,.998));
-  return skyDecode(textureLod(t,uv,lod).rgb);
+  return skyDecode(textureLod(t,uv,lod>0.?lod+log2(float(textureSize(t,0).x))-12.:0.).rgb); // blurs are measured on a picture 4096 wide, whatever came
 }
 vec3 sky(vec3 d, float lod){
   vec3 a = uSkyMix<.999 ? skyTex(uSkyA,d,uSkyRot.x,lod)*uSkyTintA : vec3(0.);

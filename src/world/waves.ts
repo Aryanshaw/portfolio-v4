@@ -24,6 +24,8 @@ type Grid = { n: number; L: number; m: number; at: Int32Array; k: Float64Array; 
 export class Waves {
   readonly n: number;
   disp: THREE.Texture[] = [];
+  /** The same, a frame ago. */
+  before: THREE.Texture[] = [];
   deriv: THREE.Texture[] = [];
   private grids: Grid[] = [];
   /** Slope variance of each band made by waves shorter than twice a given footprint: 64 steps of log2(metres) from -7 to 9. */
@@ -152,6 +154,7 @@ export class Waves {
 
   private expose() {
     this.disp = this.out.map((o) => o[this.flip].textures[0]);
+    this.before = this.out.map((o) => o[this.flip ^ 1].textures[0]);
     this.deriv = this.out.map((o) => o[this.flip].textures[1]);
   }
 

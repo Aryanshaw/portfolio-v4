@@ -14,7 +14,7 @@ JS = r'''async ([id, worst, cam, every]) => { const w = __w; w.paused = true; w.
   if (id === 'title' || id === 'sail') { const s = w.ship; w.state = { mode: id, isle: null, item: -1, near: null }; s.root.position.set(0, 0, 0); s.heading = .9; s.speed = s.throttle = id === 'sail' ? 11 : 3.2; w.yaw = 0; w.shotAt = w.t; }
   else { w.state = { mode: 'isle', isle: id, item: -1, near: null }; w.moor(id); w.ship.speed = 0; }
   const draw0 = w.draw.bind(w); const draw = () => { if (every) w.lastR = NaN; draw0(); };
-  w.scale = worst ? .48 : .75; w.fade = w.fadeTo = 1; w.resize();
+  w.scale = worst ? .6 : .85; w.fade = w.fadeTo = 1; w.resize();
   for (let i = 0; i < 60 * 4; i++) w.step(1 / 60); for (let i = 0; i < 24; i++) { w.step(1 / 60); draw(); }
   const src = document.querySelector('canvas'), W = src.width, H = src.height, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true });
   const grab = () => { x.drawImage(src, 0, 0); const d = x.getImageData(0, 0, W, H).data, o = new Float32Array(W * H); for (let i = 0, j = 0; i < o.length; i++, j += 4) o[i] = .2126 * d[j] + .7152 * d[j + 1] + .0722 * d[j + 2]; return o; };

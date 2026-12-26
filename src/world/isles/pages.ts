@@ -32,7 +32,7 @@ export async function pages(land: Land): Promise<Isle> {
     const t = spread(...BOOKS[i], fell(), i); sheets.push(t); const bk = new THREE.Mesh(book(i), weather(new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, side: THREE.DoubleSide }))); bk.position.set(p.x + Math.sin(p.a) * 0.12, y + 1.165, p.z + Math.cos(p.a) * 0.12); bk.rotation.set(tilt[i], p.a, 0, "YXZ"); bk.scale.setScalar(1.12); bk.receiveShadow = false; /* the light comes in so low that a shadow here is only stripes across the words */ g.add(bk); bk.updateMatrix();
     { const q = new THREE.BoxGeometry(1.45, 0.03, 0.96); q.applyMatrix4(new THREE.Matrix4().makeTranslation(0, -0.022, 0).premultiply(bk.matrix)); covers.add(q, i % 2 ? [0.16, 0.06, 0.035] : [0.1, 0.075, 0.05]); const rib = new THREE.BoxGeometry(0.022, 0.004, 0.5); rib.applyMatrix4(new THREE.Matrix4().makeTranslation(0.03, 0.062, 0.32).premultiply(bk.matrix)); covers.add(rib, [0.3, 0.02, 0.015]); }
     const [lx, lz] = at([0.15, 0.55, -0.1, 0.35, 0.5][i], [-1.3, -1.18, -1.4, -1.22, 1.35][i]); light(lx, floor(lx, lz) + 0.39, lz, 17, 8, 0.8, 3, i * 1.3);
-    const [px, pz] = at(2.75, 0.5), [qx, qz] = at(0, 0.2); items.push({ p: [px, y + 2.5, pz], l: [qx, y + 1.42, qz], fov: 40, dof: 0.5, shut: true, tag: 0.62 }); await pause();
+    const [px, pz] = at(2.85, 0.1), [qx, qz] = at(0, -0.32); items.push({ p: [px, y + 2.5, pz], l: [qx, y + 1.42, qz], fov: 40, dof: 0.5, shut: true, tag: 0.62 }); await pause();
   }
   light(S.x - 6.45, 16.36, S.z - 7.42, 30, 14, 1.0, 2.6); light(5.3, 17.9, 8.7, 20, 12, 1.0, 2.6, 1); // one left on a shelf, one let down from the fig
   covers.pole([5.3, 18.2, 8.7], [5.9, 25.2, 7.4], 0.016, 0.016, [0.12, 0.1, 0.06], 5);

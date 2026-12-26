@@ -58,10 +58,10 @@ export async function forge(land: Land): Promise<Isle> {
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vO; uniform sampler2D words; uniform float lit;")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
           float face=step(.6,vO.z), ink=texture2D(words,vO.xy).r*face; vec2 cut=vec2(texture2D(words,vO.xy+vec2(.0045,0.)).r-texture2D(words,vO.xy-vec2(.0045,0.)).r,texture2D(words,vO.xy+vec2(0.,.0024)).r-texture2D(words,vO.xy-vec2(0.,.0024)).r)*face; float lip_=length(cut); normal=normalize(normal+(tbn[0]*cut.x+tbn[1]*cut.y)*1.5);`)
-        .replace("#include <emissivemap_fragment>", `{ vec3 q=vec3(vO.xy*vec2(3.1,5.9),0.); float slag=fbm(q.xy*2.6+vec2(0.,uTime*.05)), pool=smoothstep(.55,1.,ink)*(1.-.75*min(1.,lip_*1.4)), glow=0.; for(int i=0;i<4;i++){ float t=float(i)*1.571+.6; glow+=texture2D(words,vO.xy+vec2(cos(t),sin(t)*.52)*.022).r; } glow*=.25*face*(1.-ink);
+        .replace("#include <emissivemap_fragment>", `{ vec3 q=vec3(vO.xy*vec2(3.1,5.9),0.); float slag=fbm(q.xy*2.6+vec2(0.,uTime*.05)), pool=smoothstep(.55,1.,ink)*(1.-.75*min(1.,lip_*1.4)), glow=(texture2D(words,vO.xy,3.).r*.4+texture2D(words,vO.xy,4.2).r*.6)*face*(1.-ink); /* the smaller copies the chip keeps are the letters, blurred */
           float pulse=.86+.14*sin(uTime*1.1+vO.y*5.); vec3 metal=mix(vec3(1.5,.14,.012),vec3(4.6,1.45,.24),smoothstep(.34,.62,slag+.10*pool)); diffuseColor.rgb*=1.-.75*max(ink,min(1.,lip_*.8)); totalEmissiveRadiance=(metal*pool+vec3(.85,.10,.012)*min(1.,lip_)*ink+vec3(.34,.055,.01)*glow)*pulse*lit; }`); }, "stone" + i);
     const st = new THREE.Mesh(geo, m); st.position.set(q.x, s.y(q.x, q.z) + H / 2 - 0.55, q.z); st.rotation.set(-0.05, q.ry, 0.03 * (i - 1)); st.castShadow = st.receiveShadow = true; st.layers.enable(1); g.add(st); mats.push(m);
-    const l = new Flame(0xff9a5c, 34, 15); l.position.set(q.x + Math.sin(q.ry) * 2.4, s.y(q.x, q.z) + 1.2, q.z + Math.cos(q.ry) * 2.4); g.add(l);
+    const l = new Flame(0xff9a5c, 60, 26); l.position.set(q.x + Math.sin(q.ry) * 3.2, s.y(q.x, q.z) + 1.5, q.z + Math.cos(q.ry) * 3.2); g.add(l);
     const d = 8.6, e = q.ry + 0.32 * (i === 2 ? -1 : 1); items.push({ p: [q.x + Math.sin(e) * d, s.y(q.x, q.z) + 1.9, q.z + Math.cos(e) * d], l: [q.x + (i === 2 ? 0.9 : -0.9) * 0.6, s.y(q.x, q.z) + 2.9, q.z], fov: 44, dof: 0.25 });
   });
   // basalt: the mountain cooled into columns, broken off at every height. One mesh for all of them

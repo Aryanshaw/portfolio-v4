@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { U, SKY, NOISE, blit, pass, lerp } from "./shared";
+import { packed, release, squeeze } from "./squeeze";
+import { picture } from "./assets";
 import { MOODS, type Mood, type MoodName } from "./moods";
 
 /** Where the sun sits in each photograph, as a fraction of its width. */
@@ -31,7 +33,7 @@ export class Sky {
   water = { value: new THREE.Color() }; private wc = [0, 0, 0];
   private X = new THREE.Vector3(); private Y = new THREE.Vector3();
 
-  constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene) {
+  constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, private fine: boolean) {
     this.pm = new THREE.PMREMGenerator(r);
     this.eq.texture.mapping = THREE.EquirectangularReflectionMapping;
     this.mEq = pass(`out vec4 o; uniform vec3 sea; ${SKY}
@@ -71,9 +73,9 @@ export class Sky {
   get mostly(): MoodName { return this.mix > 0.5 ? this.b : this.a; }
   load(name: MoodName) {
     const k = MOODS[name].sky;
-    if (!this.tex.has(k)) this.tex.set(k, new THREE.TextureLoader().loadAsync(`/sky/${k}.webp`).then(async (t) => {
-      await (t.image as HTMLImageElement).decode?.().catch(() => undefined); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
-      this.r.initTexture(t); this.ready.set(k, t); return t;
+    if (!this.tex.has(k)) this.tex.set(k, picture(`/sky/${k}${this.fine && this.r.capabilities.maxTextureSize >= 8192 ? "" : "-s"}.webp`).then((t) => {
+      t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+      this.r.initTexture(t); if (squeeze(this.r, t, false)) release(t); packed(); this.ready.set(k, t); return t;
     }));
     return this.tex.get(k)!;
   }

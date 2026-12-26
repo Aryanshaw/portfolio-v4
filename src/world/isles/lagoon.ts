@@ -48,7 +48,7 @@ function timed(w: number, h: number, draw: (c: Ctx, when: (t: number) => void) =
   let t = 0; const both = new Proxy(x, { get: (o, k) => { const v = o[k as keyof Ctx] as unknown; return typeof v === "function" ? (...q: unknown[]) => { if (/^(fill|stroke)/.test(k as string)) { const s = `rgb(${t},${t},${t})`; y.fillStyle = s; y.strokeStyle = s; } (y[k as keyof Ctx] as unknown as (...z: unknown[]) => void)(...q); return (v as (...z: unknown[]) => void).apply(o, q); } : v; }, set: (o, k, v) => { (o as unknown as Record<string, unknown>)[k as string] = v; if (k !== "fillStyle" && k !== "strokeStyle") (y as unknown as Record<string, unknown>)[k as string] = v; return true; } }) as Ctx;
   draw(both, (q) => { t = Math.round(q * 250); });
   const I = x.getImageData(0, 0, w, h), A = y.getImageData(0, 0, w, h).data; for (let i = 0; i < A.length; i += 4) I.data[i + 3] = A[i];
-  const T = new THREE.DataTexture(new Uint8Array(I.data.buffer), w, h); T.flipY = true; T.colorSpace = THREE.SRGBColorSpace; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; T.magFilter = THREE.LinearFilter; T.anisotropy = 4; T.needsUpdate = true; return T;
+  const T = new THREE.DataTexture(new Uint8Array(I.data.buffer), w, h); T.flipY = true; T.colorSpace = THREE.SRGBColorSpace; T.generateMipmaps = true; T.minFilter = THREE.LinearMipmapLinearFilter; T.magFilter = THREE.LinearFilter; T.anisotropy = 4; T.needsUpdate = true; T.userData.live = true; /* the fourth channel is a clock, and packing would smear it into the colours */ return T;
 }
 
 /** Each chest stands in a scene that says what the project is. y is the ground under a point of the scene. */

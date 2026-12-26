@@ -35,7 +35,7 @@ export class Ocean {
   private wake: THREE.WebGLRenderTarget[];
   private mWake: THREE.RawShaderMaterial;
   private wakeC = new THREE.Vector2();
-  private wi = 0;
+  private wi = 0; private owed = 0; private wakeBox = new THREE.Vector4();
   readonly wakeSize = 300;
   /** Places, up to eight, where something beats the water white: x, z, radius in metres, how hard. Shared with the sightings. */
   stir: THREE.Vector4[] = [];
@@ -167,19 +167,19 @@ export class Ocean {
           float c0=texture(d0,u0).a*sh*sh, c1=texture(d1,u1).a*sh*sh, px=min(fl,fs*8.);
           float bn=0., wash=0.; if(land>-6.){ bn=vn(vX*.13)*1.6+vn(vX*.6)*.3; float ph=fract(depth*.36+uTime*.13+bn); wash=smoothstep(0.,.05,ph)*exp(-ph*3.6)*smoothstep(2.9,.3,depth)*.95; /* each wave arrives sharp and leaves lace behind it */ wash=max(wash,smoothstep(.34,.04,depth)*.8)*mix(1.,.3,smoothstep(.4,3.,px)); }
           float cov=max(max(c0*1.7,c1*.6),max(wk.r,wash)), foam=0., glow=.5; vec3 fcol=vec3(0.);
-          if(max(cov,wk.a)>.004){
+          if(max(cov,wk.a)>.02){
             vec2 fw=vec2(dot(vX,uWind),dot(vX,vec2(-uWind.y,uWind.x))), pfw=vec2(dot(X1,uWind),dot(X1,vec2(-uWind.y,uWind.x))), qfw=vec2(dot(X2,uWind),dot(X2,vec2(-uWind.y,uWind.x)));
             vec3 ft=textureGrad(uFoam,fw*vec2(.022,.05)+N.xz*.01,pfw*vec2(.022,.05),qfw*vec2(.022,.05)).rgb, fm=textureGrad(uFoam,rot*vX*.11+N.xz*.02,rot*X1*.11,rot*X2*.11).rgb, ff=textureGrad(uFoam,rot*vX.yx*.37+uTime*.003,rot*X1.yx*.37,rot*X2.yx*.37).rgb; glow+=.5*fm.g;
             float air=max(wk.a,c0*.55)*(.35+.9*fm.b); body+=(uShal*.12+uScat*.8+uDeep*2.)*lit*air*.6; // air beaten into the water
-            float tex=ft.r*.42+fm.r*.34+ff.g*.24, streak=smoothstep(.45,.8,textureGrad(uFoam,fw*vec2(.006,.075),pfw*vec2(.006,.075),qfw*vec2(.006,.075)).b);
+            float near=smoothstep(.2,.05,px), tex=mix(ft.r*.42+fm.r*.34+ff.g*.24,ft.r*.26+fm.r*.28+ff.g*.22+ff.r*.24,near), streak=smoothstep(.45,.8,textureGrad(uFoam,fw*vec2(.006,.075),pfw*vec2(.006,.075),qfw*vec2(.006,.075)).b);
             cov=clamp(c0*(.42+.5*c1+.3*streak+.85*clamp(pinch,-.45,.6))+c1*.4*gust*(.35+c0),0.,1.);
-            cov=max(cov,max(wk.r,wash)); float hard=smoothstep(1.-cov,1.-cov+.34,tex+.05)*smoothstep(.02,.25,cov)*(.45+.55*smoothstep(.2,.75,cov)); foam=mix(max(hard,cov*cov*.25),cov*.55,smoothstep(.5,5.,px)); // finer than a pixel, only its share of white is left
+            cov=max(cov,max(wk.r,wash)); float hard=smoothstep(1.-cov,1.-cov+mix(.34,.22,near),tex+.05)*smoothstep(.02,.25,cov)*(.45+.55*smoothstep(.2,.75,cov)); foam=mix(max(hard,cov*cov*.25),cov*.55,smoothstep(.5,5.,px)); // finer than a pixel, only its share of white is left
             vec3 Nf=normalize(N+vec3(fm.g-ff.r,.6,fm.b-ff.g)*vec3(.9,1.,.9));
             fcol=vec3(.84,.88,.9)*(uSunCol*(.05+.2*max(dot(Nf,L),0.)+.05*back)+amb*(.62+.3*foam))*(.72+.4*tex);
           }
 
           vec3 col=mix(body,refl,F)+spec*(1.-foam);
-          col+=uGlow*vec3(.04,.55,.75)*(foam*.9+wk.a*1.2+c1*.25)*glow;
+          col+=uGlow*vec3(.04,.55,.75)*(foam*.5+wk.a*.3+c1*.2)*glow;
           col=mix(col,fcol,foam*.94);
           if(tight>.01){ col*=1.-.42*tight; col=mix(col,vec3(.8,.88,.9)*(amb*.8+uSunCol*(.02+.1*NL+.05*back)),froth*.6); }
           col+=(amb*.55+uSunCol*.05*max(L.y,.1))*min(crisp,1.)*.5+uGlow*vec3(.03,.4,.55)*min(crisp,1.)*.35; // the crest of a ring catches the light
@@ -200,30 +200,32 @@ export class Ocean {
   /** Pushes the surface up or down at a place, in metres a second. Rings do the rest. */
   poke(x: number, z: number, r: number, k: number) { this.poked.set(x, z, r, k); }
 
+  /** The shape of the sea now and a frame ago, for whoever has to follow a patch of water from one picture to the next. */
+  moved = { d0: { value: null as THREE.Texture | null }, d1: { value: null as THREE.Texture | null }, e0: { value: null as THREE.Texture | null }, e1: { value: null as THREE.Texture | null }, k1: { value: null as THREE.Texture | null }, k0: { value: null as THREE.Texture | null }, w1: { value: new THREE.Vector4(0, 0, 1, 0) }, w0: { value: new THREE.Vector4(0, 0, 1, 0) } };
   private h = 800;
-  setSize(w: number, h: number) { this.h = h; this.refl.setSize(Math.max(2, Math.round(w * this.reflScale)), Math.max(2, Math.round(h * this.reflScale))); }
+  setSize(w: number, h: number) { this.h = h; const k = this.reflScale * Math.min(1, Math.sqrt(2.6e6 / (w * h))); this.refl.setSize(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))); } // a mirror broken up by waves needs no more than this
 
   update(t: number, dt: number, ship: { x: number; z: number; fx: number; fz: number; speed: number }) {
-    this.waves.update(t); this.rings = this.rings.filter((r) => t - r[2] < (r[3] < 0 ? 4.5 : 2.2)); this.rings.forEach((r, i) => (this.u.uDrop.value as THREE.Vector4[])[i].set(...r)); this.u.uDrops.value = this.rings.length; // still water pays for none, and only the patch round them pays for these
+    this.waves.update(t); this.owed += dt; const steps = Math.min(3, Math.floor(this.owed * 60 + 0.5)); this.owed = steps === 3 ? 0 : this.owed - steps / 60; this.rings = this.rings.filter((r) => t - r[2] < (r[3] < 0 ? 4.5 : 2.2)); this.rings.forEach((r, i) => (this.u.uDrop.value as THREE.Vector4[])[i].set(...r)); this.u.uDrops.value = this.rings.length; // still water pays for none, and only the patch round them pays for these
     if (this.rings.length) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [x, z, s, w] of this.rings) { const l = Math.abs(w), k = (t - s) * 1.25 * Math.sqrt(l) + l * (0.2 + 3 * (1.1 + (t - s) * 0.7)); a = Math.min(a, x - k); b = Math.max(b, x + k); c = Math.min(c, z - k); d = Math.max(d, z + k); } (this.u.uPatch.value as THREE.Vector4).set((a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2); }
     const { disp: d, deriv: g } = this.waves, u = this.u;
     u.d0.value = d[0]; u.d1.value = d[1]; u.d2.value = d[2]; u.g0.value = g[0]; u.g1.value = g[1]; u.g2.value = g[2];
     this.mesh.children[0].visible = this.waves.sea.value > 0.64; this.mesh.children[1].visible = ship.speed > 2.5;
-    const m = this.mWake.uniforms, S = this.wakeSize, px = S / 768, X = Math.round(ship.x / px) * px, Z = Math.round(ship.z / px) * px; // moved by whole cells, so foam that lies still stays sharp
+    const m = this.mWake.uniforms, S = this.wakeSize, px = S / 768, X = steps ? Math.round(ship.x / px) * px : this.wakeC.x, Z = steps ? Math.round(ship.z / px) * px : this.wakeC.y; // moved by whole cells, so foam that lies still stays sharp
     const G = gains(this.waves.sea.value), st = this.waves.stat; u.uGain.value.set(G[0], G[1], G[2]); u.uHs.value = 4 * Math.sqrt(st[0].h * G[0] ** 2 + st[1].h * G[1] ** 2);
     m.shift.value.set((X - this.wakeC.x) / S, (Z - this.wakeC.y) / S);
     this.wakeC.set(X, Z);
-    m.dt.value = dt; m.speed.value = ship.speed; m.ship.value.set(ship.x - X, ship.z - Z, ship.fx, ship.fz); m.prev.value = this.wake[this.wi].texture;
+    m.dt.value = 1 / 60; /* always the same step: given uneven ones, its waves feed on the difference and blow up */ m.speed.value = ship.speed; m.ship.value.set(ship.x - X, ship.z - Z, ship.fx, ship.fz);
     (m.stir.value as THREE.Vector4[]).forEach((q, i) => { const s = this.stir[i]; if (s) q.set(s.x - X, s.y - Z, s.z, s.w); else q.w = 0; });
-    { const q = this.poked, k = m.poke.value as THREE.Vector4; k.set(q.x - X, q.y - Z, Math.max(q.z, 0.5), q.w); q.w = 0; }
-    this.wi ^= 1;
-    blit(this.r, this.mWake, this.wake[this.wi]);
+    { const q = this.poked, k = m.poke.value as THREE.Vector4; k.set(q.x - X, q.y - Z, Math.max(q.z, 0.5), q.w); if (steps) q.w = 0; }
+    for (let i = 0; i < steps; i++) { m.prev.value = this.wake[this.wi].texture; this.wi ^= 1; blit(this.r, this.mWake, this.wake[this.wi]); m.shift.value.set(0, 0); m.poke.value.w = 0; }
     u.uShip.value.set(ship.x, ship.z, ship.fx, ship.fz);
     const bx = ship.x + ship.fx * 17, bz = ship.z + ship.fz * 17, y = this.waves.height(bx, bz, t), rise = dt > 1e-3 ? clamp((y - this.bowY) / dt, -4, 4) : 0, now = Math.floor(t * 30), k = clamp(ship.speed / 13, 0, 1.5);
     this.bowY = y; this.slam = damp(this.slam, clamp(0.3 + rise * 0.55, 0, 1.7), 9, dt); // she throws most when the sea comes up to meet her
     if (now < this.slot || now - this.slot > 64) this.slot = now - 1;
     if (now > this.slot) { const D = this.bow.image.data as Float32Array; for (; this.slot < now; ) { this.slot++; const o = (this.slot % 64) * 4; D[o] = bx; D[o + 1] = y; D[o + 2] = bz; D[o + 3] = k * k * this.slam; D[o + 256] = ship.fx; D[o + 257] = ship.fz; D[o + 258] = ship.speed; } this.bow.needsUpdate = true; }
-    u.uWake.value = this.wake[this.wi].texture; u.uWakeBox.value.set(X, Z, S, 0);
+    const M = this.moved, W = u.uWakeBox.value; M.w0.value.copy(steps > 1 ? this.wakeBox.set(X, Z, S, 0) : W); M.k0.value = this.wake[steps ? this.wi ^ 1 : this.wi].texture; M.e0.value = this.waves.before[0]; M.e1.value = this.waves.before[1]; M.d0.value = d[0]; M.d1.value = d[1];
+    u.uWake.value = M.k1.value = this.wake[this.wi].texture; W.set(X, Z, S, 0); M.w1.value.copy(W);
   }
 
   /** Mirrors the scene in the mean sea plane. The surface then bends that picture by its own slope. */

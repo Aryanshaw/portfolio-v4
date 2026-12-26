@@ -127,10 +127,10 @@ export function bursts(sites: { x: number; y: number; z: number; nx: number; nz:
       if(s<0.||s>life){ gl_Position=vec4(2.,2.,2.,1.); return; }
       vec2 tn=vec2(-face.y,face.x); float across=(r.x-.5)*(.55+.45*r.z); vec3 v=vec3(face.x*(.8+2.6*r.y)+tn.x*across*3.4,(4.5+11.*pow(r.w,1.3)*(1.-1.6*across*across))*hit*face.z,face.y*(.8+2.6*r.y)+tn.y*across*3.4); float g=mix(3.5,4.9,fine);
       vec3 p=site.xyz+vec3(tn.x*across*7.,0.,tn.y*across*7.)+v*s+vec3(.75,0.,.2)*s*s; p.y-=g*s*s; vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; v.y-=2.*g*s;
-      float size=mix(1.6+3.4*pow(old,.7),1.2+1.6*old,fine)*face.z; a=smoothstep(0.,.09,s)*smoothstep(1.,.55,old)*smoothstep(-.9,.5,p.y)*mix(.55,.6,fine); amb=sky(vec3(0.,1.,0.),7.);
-      vec4 e=viewMatrix*w; vec2 d=(mat3(viewMatrix)*v).xy; float l=length(d); d=l>.01?d/l:vec2(0.,1.); float k=1.15+min(1.,l/7.)*mix(1.3,2.6,fine); a*=smoothstep(-.5,1.5,p.y+d.y*position.y*k*size); e.xy+=(d*position.y*k+vec2(d.y,-d.x)*position.x*mix(1.,.5,fine))*size; vec4 o=projectionMatrix*e, n=projectionMatrix*vec4(e.xy,e.z+size*.7,1.); gl_Position=vec4(o.xy,n.z/n.w*o.w,o.w); }`, `
+      float size=mix(2.+3.9*pow(old,.7),1.+1.3*old,fine)*face.z; a=smoothstep(0.,.09,s)*smoothstep(1.,.55,old)*smoothstep(-.9,.5,p.y)*mix(.4,.5,fine); amb=sky(vec3(0.,1.,0.),7.);
+      vec4 e=viewMatrix*w; vec2 d=(mat3(viewMatrix)*v).xy; float l=length(d); d=l>.01?d/l:vec2(0.,1.); float k=1.05+min(1.,l/7.)*mix(.35,1.2,fine); a*=smoothstep(-.5,1.5,p.y+d.y*position.y*k*size); e.xy+=(d*position.y*k+vec2(d.y,-d.x)*position.x*mix(1.,.5,fine))*size; vec4 o=projectionMatrix*e, n=projectionMatrix*vec4(e.xy,e.z+size*.7,1.); gl_Position=vec4(o.xy,n.z/n.w*o.w,o.w); }`, `
     varying vec2 q; varying float a,s_,fine,old; varying vec3 vP,amb;
-    void main(){ float d=length(q)*2.; if(d>1.) discard; float n=fbm(q*vec2(3.4,1.5)+s_*37.)*.5+fbm(q*vec2(11.,4.5)+s_*91.-vec2(0.,old))*.5; float body=smoothstep(.0,.6,(1.-d)*1.5-(1.-n)*(1.15+1.1*old)+.14), k=body*a; if(k<.004) discard;
+    void main(){ float d=length(q)*2.; if(d>1.) discard; float n=fbm(q*vec2(3.1,2.3)+s_*37.)*.45+fbm(q*vec2(12.,8.)+s_*91.-vec2(0.,old))*.55; float body=smoothstep(.0,.6,(1.-d)*1.5-(1.-n)*(1.15+1.1*old)+.14), k=body*a; if(k<.004) discard;
       vec3 c=vec3(.86,.91,.94)*(amb*(.62+.75*n)+uSunCol*.05); gl_FragColor=vec4(applyAir(c,cameraPosition,vP),k); }`, { order: 9 });
 }
 
