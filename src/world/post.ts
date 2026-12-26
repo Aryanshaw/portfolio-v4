@@ -69,11 +69,11 @@ export class Post {
    * way out, and how much light gets into it there. The last pass adds them up as far as whatever it is looking at, so a rope is cut out of the fog as sharp as a hull.
    */
   private mBank = pass(`layout(location=0) out vec4 A; layout(location=1) out vec4 B; uniform sampler2D uNoise; uniform vec3 E,Ls; uniform mat3 M; uniform vec2 ip,io; uniform float bank,t,far0;
-    vec2 D(vec3 p){ float y=max(p.y,0.); vec2 q=p.xz; float a=textureLod(uNoise,q*.00052+vec2(y*.0009,-y*.0007)+t*vec2(.0011,.0004),2.6).r, b=textureLod(uNoise,mat2(.8,.6,-.6,.8)*q*.0017+vec2(-y*.0024,y*.0033)-t*vec2(.0016,-.0021),2.6).r;
+    vec2 D(vec3 p,float o){ float y=max(p.y,0.); vec2 q=p.xz; float a=textureLod(uNoise,q*.00052+vec2(y*.0009,-y*.0007)+t*vec2(.0011,.0004),o).r, b=textureLod(uNoise,mat2(.8,.6,-.6,.8)*q*.0017+vec2(-y*.0024,y*.0033)-t*vec2(.0016,-.0021),o).r;
       float n=a*.6+b*.4, low=exp(-max(0.,y-34.*(n-.44))/9.); n=smoothstep(.37,.62,n+.05*low-.05*smoothstep(18.,70.,y)); return vec2((.26+.74*low)*(.1+1.7*n),n); } // it lies on the water, and its top heaves
     void main(){ vec3 w=M*vec3((vUv*2.-1.+io)*ip,-1.); w=normalize(w); vec4 a_,b_,e0=vec4(${FAR.slice(0, 4).map((v) => v.toFixed(1)).join()}), e1=vec4(${FAR.slice(1).map((v) => v.toFixed(1)).join()});
-      for(int k=0;k<4;k++){ float d=0.,l=0.; int n=k<2?4:5; for(int i=0;i<n;i++){ float s=mix(e0[k],e1[k],(float(i)+.5)/float(n)); vec3 p=E+w*s; if(p.y<0.) p=vec3(p.x,0.,p.z); vec2 a=D(p); a.x*=smoothstep(far0*.4,far0+1.,s);
-          float sh=D(p+Ls*16.+vec3(0.,7.,0.)).y; d+=a.x; l+=a.x*(.17+.7*exp(-2.6*sh)*(1.15-.5*a.y)+.42*smoothstep(-4.,46.,p.y)); } a_[k]=d/float(n); b_[k]=l/max(d,1e-4); } A=a_; B=b_; }`,
+      for(int k=0;k<4;k++){ float d=0.,l=0.; int n=k<2?4:5; for(int i=0;i<n;i++){ float s=mix(e0[k],e1[k],(float(i)+.5)/float(n)); vec3 p=E+w*min(s,E.y/max(1e-4,-w.y)); /* no further than the water */ float o=2.6+max(0.,log2(s*.011)); vec2 a=D(p,o); if(k==3) a.x=max(a.x,.12+.55*exp(-max(p.y,0.)/40.)); /* no gap ever goes as far as the horizon */ a.x*=smoothstep(far0*.4,far0+1.,s);
+          float sh=D(p+Ls*16.+vec3(0.,7.,0.),o).y; d+=a.x; l+=a.x*(.17+.7*exp(-2.6*sh)*(1.15-.5*a.y)+.42*smoothstep(-4.,46.,p.y)); } a_[k]=d/float(n); b_[k]=l/max(d,1e-4); } A=a_; B=b_; }`,
     { uNoise: U.uNoise, E: { value: new THREE.Vector3() }, Ls: { value: new THREE.Vector3(0, 0.3, -1) }, M: { value: new THREE.Matrix3() }, ip: { value: new THREE.Vector2() }, io: { value: new THREE.Vector2() }, bank: { value: 0 }, t: U.uTime, far0: { value: 0 } });
   private fog?: THREE.WebGLRenderTarget;
   private final = pass(`out vec4 o; uniform sampler2D s,b,tint,fd,fl; uniform mat3 M; uniform vec3 Ls; uniform vec2 ip,io; uniform float bank,thick; uniform highp sampler2D ry,ao,z; uniform vec3 lift,gain; uniform float ex,sat,bk,asp,vig,near,far,aoK; uniform vec4 wet; uniform vec2 lens; uniform vec3 uSunDir,uSunCol; ${NOISE}${SKY}
