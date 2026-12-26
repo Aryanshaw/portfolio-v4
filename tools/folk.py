@@ -91,7 +91,7 @@ def vnorm(p, f): g = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]);
 FACE = (-.10, 1.66, .40)  # the picture of her face: left edge, top edge, metres to the whole width of the atlas
 def faceuv(p): return np.stack([(p[:, 0] - FACE[0]) / FACE[2], (FACE[1] - p[:, 1]) / FACE[2]], 1)
 PLAIN = (.30, .90); EYE = (.0329, 1.5340, .1212, .0141)
-def hairline(z): return np.interp(z, (-.09, -.06, -.02, .01, .035, .07, .10, .13), (1.44, 1.455, 1.495, 1.525, 1.575, 1.606, 1.618, 1.622))
+def hairline(z): return np.interp(z, (-.09, -.06, -.02, .01, .035, .07, .10, .13), (1.44, 1.455, 1.490, 1.515, 1.546, 1.586, 1.609, 1.617))
 
 def her():
     """Her body: corners, triangles, which bone holds each corner, and which corners belong to what."""
@@ -130,7 +130,7 @@ def four(w): i = np.argsort(-w, 1)[:, :4]; v = np.take_along_axis(w, i, 1); v[v 
 
 def atlas(P, N, n=1024):
     """Her face from the front; locks of hair; the skin of the fins; an eye. All in one picture, with holes."""
-    X, Y = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n); c = np.zeros((n, n, 4)); c[..., 3] = 1; skin_ = C(.40, .375, .385); nz = lambda f, k, o=4: fbm(np.stack([X * f, Y * f, X * 0], -1).reshape(-1, 3).astype(F32), 1., k, o).reshape(n, n)
+    X, Y = np.meshgrid((np.arange(n) + .5) / n, (np.arange(n) + .5) / n); c = np.zeros((n, n, 4)); c[..., 3] = 1; skin_ = C(.335, .325, .345); nz = lambda f, k, o=4: fbm(np.stack([X * f, Y * f, X * 0], -1).reshape(-1, 3).astype(F32), 1., k, o).reshape(n, n)
     x, y = X * FACE[2] + FACE[0], FACE[1] - Y * FACE[2]; ax = np.abs(x); g = lambda cx, cy, rx, ry: np.exp(-((ax - cx) / rx) ** 2 - ((y - cy) / ry) ** 2); a1, a2, a3 = nz(14, 1), nz(60, 5), nz(200, 9, 2)
     f = np.ones((n, n, 1)) * skin_ * (.90 + .14 * a1 + .08 * a2 + .04 * a3)[..., None]; to = lambda f, col, k: mix(f, C(*col), np.clip(k, 0, 1)[..., None])
     f = to(f, (.17, .19, .225), .62 * g(.033, 1.538, .021, .0125) + .30 * g(.040, 1.548, .017, .010)); f = to(f, (.24, .215, .235), .55 * g(.030, 1.519, .013, .006)); f = to(f, (.30, .24, .25), .30 * g(.055, 1.500, .020, .020)); f = to(f, (.26, .235, .26), .35 * g(.062, 1.478, .012, .030))  # hollows
@@ -179,7 +179,7 @@ def locks(M, P, N, w, ks, n0):
     R = np.random.default_rng(12); sc = np.nonzero(np.concatenate([ks((17,))[:n0], np.zeros(len(P) - n0, bool)]) & (P[:, 1] > hairline(P[:, 2]) - .002))[0]; free = ~(ks((9, 10, 11, 12, *range(64, 104)))); B, BN, BW = P[free], N[free], w[free]
     near = lambda p: np.argmin(((B - p) ** 2).sum(1)); n, seg_ = 128, 17; order = []
     for i in range(n):  # evenly over the scalp, more along the parting and round the face
-        best = max((sc[R.integers(len(sc))] for _ in range(24)), key=lambda a: min([np.linalg.norm((P[a] - P[b]) * (1, 1, .8)) for b in order] or [9]) + .018 * (P[a, 2] > .07) + .010 * (P[a, 2] < -.04) + .012 * (np.abs(P[a, 0]) < .02)); order.append(best)
+        best = max((sc[R.integers(len(sc))] for _ in range(24)), key=lambda a: min([np.linalg.norm((P[a] - P[b]) * (1, 1, .8)) for b in order] or [9]) + .018 * (P[a, 2] > .015) + .010 * (P[a, 2] < -.04) + .012 * (np.abs(P[a, 0]) < .02)); order.append(best)
     for i, r in enumerate(order):
         p = P[r].copy(); sd = np.sign(p[0]) if abs(p[0]) > .004 else R.choice([-1, 1]); kelp = i % 21 == 7; layer = .005 + .022 * (i / n); long = R.uniform(.62, .98) if not kelp else R.uniform(.5, .8); front = R.random() < .20 and p[2] > .0; H = .008; path = [p.copy()]; nr = [N[r]]; d = unit(np.array([sd * .9, .25, -.7 if not front else -.15])); run = 0; wob = R.uniform(0, 6)
         while run < long:
