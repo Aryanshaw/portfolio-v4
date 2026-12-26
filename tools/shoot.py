@@ -1,7 +1,7 @@
 """Look at any part of the world, from anywhere. Needs the dev server on :3100, or SITE=http://127.0.0.1:PORT for a build that exposes __w.
   ~/.claude/skills/motion-studio/.venv/bin/python tools/shoot.py OUTDIR SPEC [SPEC...] [--low] [--phone] [--ms] [--strip N DT] [--size W H] [--ui]
 
-SPEC, the shots a visitor sees:  title  sail  letter  night/12 (off the harbour, so many seconds in)  maid/gaze+2 (glide sink rise gaze dive)  act/kraken+6 (that part of the storm's story, so many seconds in)  lagoon  lagoon/0  fort/2 ...  serpent  storm  spines  drake  sky  ball  dutch
+SPEC, the shots a visitor sees:  title  sail  letter  night/12 (off the harbour, so many seconds in)  maid/gaze+2 (glide ride sink rise gaze dive)  act/kraken+6 (that part of the storm's story, so many seconds in)  lagoon  lagoon/0  fort/2 ...  serpent  storm  spines  drake  sky  ball  dutch
 SPEC, a free camera:  NAME=ANCHOR:px,py,pz,lx,ly,lz,fov[,mood[,shadowRadius[,dof]]]
   metres, y up, relative to the anchor and turned with its heading.
   ANCHOR: an isle id | ship | helm (the ship at full sail) | sea (by the ship, but heights measured from the water under the camera) | bottle | captain.ship | captain.ISLE | serpent | spines | drake | sky | ball | dutch
@@ -42,7 +42,7 @@ JS = r'''async ([spec, free, ms, n, dt, wl, scale]) => {
     ball() { const b = X.ball.position; sail(b.x - 60, b.z + 60, .5); run(30); w.hold = { p: [b.x + 4, 3.4, b.z + 9], l: [b.x, 1.6, b.z], fov: 44 }; run(3); },
     dutch() { const g = G('graves'), R = Math.hypot(g.x, g.z), k = (R - 430) / R; sail(g.x * k, g.z * k, Math.atan2(g.x, -g.z)); run(60 * 8); },
     night(sec) { const g = G('harbour'); sail(g.x + 150, g.z + 330, -1.2); run(Math.round(60 * (+sec || 9))); }, // in the quiet water off the harbour, by moonlight
-    maid(at) { X.folk.maids.posed = false; X.folk.maids.end(); const g = G('harbour'), [what, sec] = (at || 'gaze+2').split('+'); sail(g.x + 150, g.z + 330, -1.2); const m = X.folk.maids.all[0]; let n = 0; while (!(m.state === what && m.T >= (+sec || 0)) && n++ < 60 * 90) w.step(one); }, // one of the women: glide sink rise gaze dive, so many seconds into it
+    maid(at) { X.folk.maids.posed = false; X.folk.maids.end(); const g = G('harbour'), [what, sec] = (at || 'gaze+2').split('+'); sail(g.x + 150, g.z + 330, -1.2); const m = X.folk.maids.all[0]; let n = 0; while (!(m.state === what && m.T >= (+sec || 0)) && n++ < 60 * 90) w.step(one); }, // one of the women: glide ride sink rise gaze dive, so many seconds into it
     drake() { isle('forge'); for (let i = 0; i < 400; i++) { w.step(.1); const p = X.drake.g.position.clone().project(w.cam); if (p.z < 1 && Math.abs(p.x) < .5 && Math.abs(p.y) < .72 && X.drake.g.position.z > G('forge').z + 30) break; } },
   };
   if (spec === 'letter' || free?.anchor === 'bottle') await w.bottle.ink();
