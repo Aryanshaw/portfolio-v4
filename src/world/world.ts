@@ -548,7 +548,7 @@ export class World {
   }
 
   /** What the storm's creatures are heard to do. */
-  private voice(what: string, loud: number) { const s = this.sound; if (what === "kraken" || what === "giant") s.roar(what, loud); else if (what === "crash") s.crash(loud); else if (what === "boom") s.boom(loud < 0.5); else if (what === "hit") s.hit(); else s.horn(); }
+  private voice(what: string, loud: number) { const s = this.sound; if (what === "kraken" || what === "giant") s.roar(what, loud); else if (what === "crash") s.crash(loud); else if (what === "boom") s.boom(loud < 0.5); else if (what === "hit") s.hit(); else if (what === "charge") s.charge(); else if (what === "breath") s.breath(); else if (what === "blast") s.blast(loud); else s.horn(); }
   dispose() { this.dead = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.sound.dispose(); this.r.dispose(); }
 }
 
