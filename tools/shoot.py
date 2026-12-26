@@ -1,4 +1,4 @@
-"""Look at any part of the world, from anywhere. The dev server must be running on :3100.
+"""Look at any part of the world, from anywhere. Needs the dev server on :3100, or SITE=http://127.0.0.1:PORT for a build that exposes __w.
   ~/.claude/skills/motion-studio/.venv/bin/python tools/shoot.py OUTDIR SPEC [SPEC...] [--low] [--phone] [--ms] [--strip N DT] [--size W H] [--ui]
 
 SPEC, the shots a visitor sees:  title  sail  letter  lagoon  lagoon/0  fort/2 ...  serpent  storm  spines  drake  sky  ball  dutch
@@ -81,7 +81,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome', headless=True, args=['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'])
     pg = b.new_page(viewport={'width': W, 'height': H}, has_touch=bool(phone), is_mobile=bool(phone)); L = []; bad = False
     pg.on('console', lambda m: L.append(m.text[:900]) if m.type in ('error', 'warning') else None); pg.on('pageerror', lambda e: L.append('PAGEERR ' + str(e)[:600]))
-    pg.goto(f"http://localhost:3100/?q={'low' if low else 'high'}")
+    pg.goto(f"{os.environ.get('SITE','http://localhost:3100')}/?q={'low' if low else 'high'}")
     try: pg.wait_for_function('([i,x])=>window.__w&&__w.fade>.5&&i.every(k=>__w.isles.has(k))&&(!x||__w.wild.built)', arg=[isles, bool(wild)], timeout=90000)
     except Exception: print('LOAD FAILED', list(dict.fromkeys(L))[:6]); b.close(); sys.exit(1)
     pg.add_style_tag(content='nextjs-portal{display:none!important}'); pg.wait_for_timeout(500)
