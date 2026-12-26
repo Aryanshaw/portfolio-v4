@@ -453,7 +453,7 @@ export class World {
     this.scene.environmentIntensity = 1 + U.uFlash.value * 3; // lightning lights the stone as well as the air
     { // the bottle drifts across the opening shot, and round again
       const b = this.bottle, q = b.root.position; if (this.state.mode === "title") { const v = this.tl.copy(q).project(this.cam); if (v.z > 1 || Math.abs(v.x) > 1.35 || Math.hypot(q.x - this.cam.position.x, q.z - this.cam.position.z) > 90) { const p = s.root.position; q.set(p.x + 8 + s.fx * 9, 0, p.z + 41 + s.fz * 9); } } b.root.visible = this.state.mode !== "isle"; if (b.root.visible) b.update(this.t, o.waves); else b.lie.setX(1e6); }
-    omen.act = this.wild.act; omen.danger = this.wild.danger; this.ocean.waves.throws = this.wild.swell;
+    omen.act = this.wild.act; omen.danger = this.wild.danger; this.ocean.waves.throws = this.wild.swell; this.wild.feet.forEach((v, i) => this.ocean.spouts[i].copy(v));
     if (!h) this.wild.update(this.t, dt, s, o.waves, this.cam, this.state.mode, this.state.isle, this.calm);
     const inIsle = this.state.mode === "isle" && !h, f = this.fv;
     if (inIsle || h) f.copy(this.cam.position).lerp(h ? this.tl.set(...h.l) : this.now.l, 0.75); else f.copy(s.root.position);
@@ -488,7 +488,7 @@ export class World {
   draw() {
     const { r, scene, cam, ocean } = this;
     cam.updateMatrixWorld();
-    updateLod(cam.position);
+    updateLod(cam.position); this.wild.paint(r, cam, this.t);
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; // once, for the mirror and the picture both
     this.sky.dome.visible = ocean.mesh.visible = false;
     ocean.reflect(scene, cam, !!(this.blink ^= 1) && this.fade > 0.99 && this.t - this.shotAt > 0.1);
@@ -550,7 +550,7 @@ export class World {
   }
 
   /** What the storm's creatures are heard to do. */
-  private voice(what: string, loud: number) { const s = this.sound; if (what === "kraken" || what === "giant") s.roar(what, loud); else if (what === "crash") s.crash(loud); else if (what === "boom") s.boom(loud < 0.5); else if (what === "hit") s.hit(); else s.horn(); }
+  private voice(what: string, loud: number) { const s = this.sound; if (what === "kraken" || what === "giant") s.roar(what, loud); else if (what === "crash") s.crash(loud); else if (what === "boom") s.boom(loud < 0.5); else if (what === "hit") s.hit(); else if (what === "charge") s.charge(); else if (what === "breath") s.breath(); else if (what === "blast") s.blast(loud); else s.horn(); }
   dispose() { this.dead = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.sound.dispose(); this.r.dispose(); }
 }
 

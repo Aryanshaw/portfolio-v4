@@ -129,6 +129,19 @@ export class Sound {
     const there = r.map((v, i) => this.play("roar", loud * [0.75, 0.9, 0.8][i], v * k, i * 0.09, big ? 1500 : 3200)).some(Boolean); if (!there) for (const [i, f] of (big ? [46, 61, 69] : [88, 117, 131]).entries()) this.thud(f * k, f * 0.6, big ? 4.5 : 2.4, 0.34 * loud, i * 0.05, "sawtooth", 0.35);
     this.play("call", loud * (big ? 0.8 : 0.45), big ? 0.3 : 0.55, big ? 0.7 : 0.35, 1200); this.burst(big ? 260 : 520, 70, big ? 4.6 : 2.6, 0.55 * loud, 0, "bandpass", 0.3); this.thud(big ? 44 : 62, big ? 22 : 30, big ? 4.2 : 2.2, 0.7 * loud, 0, "sine", 0.25); this.duck(big ? 0.25 : 0.4, big ? 2.6 : 1.3, 1.2);
   }
+  /** It draws breath: a note climbing out of the deep, wind being pulled in, and the music going under. */
+  charge() {
+    if (this.deaf) return; const c = this.ctx!, n = c.currentTime, D = 2.7; this.duck(0.12, D + 1.4, 2.2);
+    for (const [a, b, v] of [[31, 62, 0.5], [46.5, 124, 0.28], [93, 372, 0.09], [139, 745, 0.05]]) { const o = c.createOscillator(), g = c.createGain(); o.type = a > 60 ? "triangle" : "sine"; o.frequency.setValueAtTime(a, n); o.frequency.exponentialRampToValueAtTime(b, n + D); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(v, n + D * 0.92); g.gain.linearRampToValueAtTime(0, n + D); o.connect(g).connect(this.fx); o.start(n); o.stop(n + D + 0.05); }
+    this.burst(180, 2600, D, 0.5, 0, "bandpass", D * 0.93); // and then, for a breath, nothing
+  }
+  /** What comes out of it. */
+  breath() { if (this.deaf) return; this.burst(5200, 1400, 1.1, 1.3, 0, "bandpass", 0.03); this.burst(900, 180, 1.3, 0.9, 0, "lowpass", 0.04); this.thud(220, 55, 1.2, 0.7, 0, "sawtooth", 0.02); }
+  /** The sea blown open. It is called when the sound of it gets here, which is after the light: a crack, a blow to the chest, a roll that takes its time, and water coming down for a long while. */
+  blast(hard = 1) {
+    if (this.deaf) return; this.duck(0.05, 3.2, 3.5); if (!this.play("crack", 1.3 * hard, 0.55)) this.burst(4200, 200, 0.7, 1.4 * hard, 0, "bandpass"); this.play("gun", 1.2 * hard, 0.42, 0.02); this.play("slam", 1.1 * hard, 0.4, 0.05);
+    this.thud(58, 17, 4.2, 1.5 * hard, 0, "sine", 0.012); this.thud(92, 26, 2.4, 1 * hard, 0.03, "sine", 0.01); this.burst(420, 45, 7, 1.7 * hard, 0.04); this.play("roll", 1 * hard, 0.5, 0.5); this.play("roll", 0.8 * hard, 0.36, 2.4, 900); this.burst(1900, 260, 9, 0.5 * hard, 2.2, "lowpass", 2.4); this.play("wave", 0.8 * hard, 0.45, 4.2);
+  }
   /** A war horn from another deck: two rough notes, a fifth apart, swelling. */
   horn() {
     if (this.deaf) return; const c = this.ctx!, n = c.currentTime, f = c.createBiquadFilter(), g = c.createGain(); f.type = "lowpass"; f.Q.value = 1.4; f.connect(g).connect(this.fx); f.frequency.setValueAtTime(180, n); f.frequency.linearRampToValueAtTime(1100, n + 0.7); f.frequency.linearRampToValueAtTime(700, n + 2); f.frequency.linearRampToValueAtTime(160, n + 3.2); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(0.3, n + 0.35); g.gain.linearRampToValueAtTime(0.38, n + 1.8); g.gain.linearRampToValueAtTime(0, n + 3.2);
