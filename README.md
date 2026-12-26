@@ -16,6 +16,7 @@ npm run dev
 | `src/world/squall.ts`, `serpent.ts`, `spray.ts` | The waterspouts, rain and lightning; how the serpent moves; and the water they throw. |
 | `src/world/hunt.ts` | The story of the storm: its parts, how long each lasts, how bad it is, and which way is out. |
 | `src/world/kraken.ts`, `raiders.ts`, `giant.ts`, `burst.ts` | Who is in it: the arms, the black sails, what stands up; and the water, smoke and fire they throw. |
+| `src/world/thunderhead.ts`, `blast.ts` | The cyclone seen from outside, a real body of cloud painted a slice at a time; and the sea blown open, with the waves that follow (`blown` in `waves.ts`). |
 | `src/world/folk.ts`, `pod.ts`, `mermaid.ts` | Who swims with her by moonlight off the harbour: when they come, the dolphins, the women, and how anything under the surface is drawn. |
 | `src/world/isles/` | One file an island: what stands where, and the camera set-ups. |
 | `src/world/drake.ts` | The drake over the forge: its road through the air, its temper and its fire. |

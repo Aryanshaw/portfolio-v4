@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { FOG, NOISE, SKY, U, blit, pass } from "./shared";
 
 /** How high the storm goes, half the width of the sheet it is shown on and its height, and where the foot of the cloud is, in metres; and in how many slices it is painted. */
-const TOP = 560, WIDE = 1150, HIGH = 660, BASE = 66, SLICES = 8;
+const TOP = 560, WIDE = 1150, HIGH = 660, BASE = 66, SLICES = 20;
 
 /**
  * The cyclone seen from outside: a real body of cloud, looked through in steps and lit through its own depth. That is far too dear to do for every pixel of every frame,
@@ -13,7 +13,7 @@ export class Thunderhead {
   private rt: THREE.WebGLRenderTarget[]; private n = 0; private full = 0; private eye = new THREE.Vector3(); private side = new THREE.Vector2(1, 0); private at = new THREE.Vector3(); private paint: THREE.RawShaderMaterial; private u: Record<string, THREE.IUniform>;
 
   constructor(low: boolean) {
-    const w = low ? 512 : 1024, h = low ? 320 : 640; this.rt = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }));
+    const w = low ? 480 : 896, h = low ? 300 : 560; this.rt = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.paint = pass(`out vec4 o; uniform vec3 eye,at; uniform vec2 side; uniform sampler2D prev; uniform float keep; uniform vec3 uSunDir,uSunCol; uniform float t; ${NOISE}${SKY}
       // solid noise out of the flat tile: two slices of it, each shifted by its own height
       float n3(vec3 p){ float i=floor(p.y), f=p.y-i; f=f*f*(3.-2.*f); vec2 a=textureLod(uNoise,(p.xz+i*vec2(37.,17.))*.03125,0.).rg, b=textureLod(uNoise,(p.xz+(i+1.)*vec2(37.,17.))*.03125,0.).rg; return mix(a.r,b.r,f); }
@@ -35,10 +35,10 @@ export class Thunderhead {
         vec3 S=vec3(side.x,0.,side.y), P=at+S*((vUv.x*2.-1.)*${WIDE.toFixed(1)}); P.y=vUv.y*${HIGH.toFixed(1)}; vec3 d=normalize(P-eye), e=eye-at; e.y=eye.y;
         // only through the round of it
         float A=dot(d.xz,d.xz), B=dot(e.xz,d.xz), C=dot(e.xz,e.xz)-1050.*1050., D=B*B-A*C; o=vec4(0.); if(D<0.) return; D=sqrt(D); float a=max(0.,(-B-D)/A), b=(-B+D)/A; if(d.y>1e-4) b=min(b,(${TOP.toFixed(1)}-e.y)/d.y); if(b<=a) return;
-        const int N=${low ? 44 : 72}; float st=(b-a)/float(N), x=a+st*h12(gl_FragCoord.xy+fract(t)*61.); vec3 L=normalize(vec3(uSunDir.x,max(uSunDir.y,.10),uSunDir.z)), up=sky(vec3(0.,1.,0.),7.), rnd=sky(normalize(vec3(d.x,.12,d.z)),6.); float T=1., mu=dot(d,L), hg=.55*(1.-.36)/pow(1.36-1.2*mu,1.5)+.45*.60; vec3 sum=vec3(0.);
+        const int N=${low ? 40 : 58}; float st=(b-a)/float(N), x=a+st*h12(gl_FragCoord.xy+fract(t)*61.); vec3 L=normalize(vec3(uSunDir.x,max(uSunDir.y,.10),uSunDir.z)), up=sky(vec3(0.,1.,0.),7.), rnd=sky(normalize(vec3(d.x,.12,d.z)),6.); float T=1., mu=dot(d,L), hg=.55*(1.-.36)/pow(1.36-1.2*mu,1.5)+.45*.60; vec3 sum=vec3(0.);
         for(int i=0;i<N&&T>.015;i++,x+=st){ vec3 p=e+d*x; float k=cloud(p,1.), w=rain(p);
           if(k>.004){ // what is left of the sun when it gets here, and how much open sky it can see
-            float q=0.; for(int j=1;j<=4;j++){ float l=float(j*j)*13.; q+=cloud(p+L*l,0.)*(float(2*j-1)*13.); } float lit=exp(-q*.062)+.10*exp(-q*.010), h=clamp((p.y-${BASE.toFixed(1)})/${(TOP - BASE).toFixed(1)},0.,1.), open=mix(.30,1.,smoothstep(.02,1.,h))*(.55+.45*exp(-k*1.8));
+            float q=0.; for(int j=1;j<=3;j++){ float l=float(j*j)*21.; q+=cloud(p+L*l,0.)*(float(2*j-1)*21.); } float lit=exp(-q*.062)+.10*exp(-q*.010), h=clamp((p.y-${BASE.toFixed(1)})/${(TOP - BASE).toFixed(1)},0.,1.), open=mix(.30,1.,smoothstep(.02,1.,h))*(.55+.45*exp(-k*1.8));
             float fold=mix(.18,2.1,smoothstep(.36,.64,n3(vec3(p.x*.011+t*.02,p.y*.022,p.z*.011))*.62+n3(vec3(p.x*.034,p.y*.06-t*.01,p.z*.034+t*.03)+3.)*.38)); // its underside hangs in folds
             vec3 c=mix(vec3(dot(uSunCol,vec3(.3,.5,.2))),uSunCol,.72)*lit*hg*.125*(1.-.5*exp(-k*4.))*smoothstep(-.05,.45,h)+mix(rnd*.34,up*vec3(.86,.96,1.06),h)*open*.36*fold; float al=1.-exp(-k*st*.075); sum+=T*al*c; T*=1.-al; }
           if(w>.01){ float al=1.-exp(-w*st*.0048); sum+=T*al*rnd*(.11+.22*smoothstep(${(BASE + 10).toFixed(1)},0.,p.y))*(.7+.6*w); T*=1.-al; } }
