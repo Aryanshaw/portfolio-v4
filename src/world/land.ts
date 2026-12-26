@@ -128,7 +128,7 @@ export class Land {
             if(P.y<-1.3){ float bed=smoothstep(.5,.66,fbm(P.xz*.052+3.)+.18*(n2-.5))*smoothstep(-1.3,-2.6,P.y); c=mix(c,mix(vec3(.05,.075,.035),vec3(.12,.085,.05),vn(P.xz*.8))*(.6+n2),bed*.88); }
             // the last wave leaves the sand dark and shining
             float reach=.32+.26*sin(uTime*.55+n1*9.)+(n2-.5)*.5; float wet=1.-smoothstep(reach,reach+.55,P.y);
-            c*=mix(1.,.44,wet); gR=clamp(rr,.35,1.); gR=mix(gR,.24,wet*.88); // scanned roughness, packed beside the normals
+            c*=mix(1.,.44,wet); gR=clamp(rr,.35,1.); gR=mix(gR,.46,wet*.85); N=normalize(mix(N,W,wet*.35)); // scanned roughness, packed beside the normals; a film of water fills the small hollows
             // weed line on rock at the waterline
             c=mix(c,c*vec3(.42,.5,.3),(1.-sand)*smoothstep(1.7,.2,P.y)*.8);
             if(P.y<.3){ c*=1.+caus(P.xz,uTime)*3.4*exp(-dist*.009)*smoothstep(.2,-.8,P.y)*smoothstep(-13.,-2.,P.y)*clamp(uSunDir.y*2.4,0.,1.); }

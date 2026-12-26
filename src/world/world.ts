@@ -100,7 +100,7 @@ export class World {
     this.aboard = await captain("hat", -0.6, at(-0.6, 15.2), 15.2, Math.PI, body, at);
   }
   /** Brings the rest of the world in while the title is up, one island at a time. */
-  async loadRest() { void this.bottle.hand(); for (const i of ISLES) { if (this.dead) return; try { await this.loadIsle(i.id); } catch (e) { console.error(e); continue; } await new Promise((r) => setTimeout(r, 250)); if (i.id === "lagoon") { await this.wild.build(() => new Promise((r) => setTimeout(r, 30))); this.wild.root.traverse((o) => { if (o.layers.mask === 4) this.post.over.push(o); }); await this.compile(this.wild.root); await pack(this.r, this.wild.root, () => this.dead); await this.wild.warm(() => new Promise((r) => setTimeout(r, 40))); } } }
+  async loadRest() { void this.bottle.hand(); for (const i of ISLES) { if (this.dead) return; try { await this.loadIsle(i.id); } catch (e) { console.error(e); continue; } await new Promise((r) => setTimeout(r, 60)); if (i.id === "lagoon") { await this.wild.build(() => new Promise((r) => setTimeout(r, 30))); this.wild.root.traverse((o) => { if (o.layers.mask === 4) this.post.over.push(o); }); await this.compile(this.wild.root); await pack(this.r, this.wild.root, () => this.dead); await this.wild.warm(() => new Promise((r) => setTimeout(r, 40))); } } }
 
   loadIsle(id: IsleId) {
     let p = this.made.get(id);
