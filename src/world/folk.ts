@@ -37,7 +37,7 @@ const BAY = { right: { x: 9.5, z: 69.5, rx: 11, rz: 7, turn: 0.25, at: [5.4, 81.
 export class Folk {
   g = new THREE.Group(); /** Something that wants a sound: "blow" (one of them breathes out), "splash", "click" (they talk), "song" (far off, once each time the others come), and how loud. */ voice?: (what: string, loud: number) => void; /** Rings on the water, for the sea to draw. */ ring?: (x: number, z: number, wide: number) => void;
   /** Whether they are about. */ on = false;
-  private spume: Spume; private pod: Pod; private maids: Mermaids; private W: Water; private chat = 0; private stamps = 0; private where = ""; private wait = 0;
+  private spume: Spume; private pod: Pod; private maids: Mermaids; private W: Water; private chat = 0; private stamps = 0; private asked = 0; private stir?: Water["foam"]; private now = 0; private said = new Map<string, number>(); private where = ""; private wait = 0;
   private eye = new THREE.Vector3(); private bay = { x: 0, z: 0, rx: 1, rz: 1, turn: 0, n: 3, v: 2.7 }; private spot = { at: [[0, 0]] as [number, number][], look: new THREE.Vector3() };
   constructor(private low: boolean) {
     this.spume = new Spume(low ? 180 : 520); this.pod = new Pod(low); this.maids = new Mermaids(low); this.g.add(this.spume.mesh, this.pod.g, this.maids.g); const S = this.spume, few = low ? 0.5 : 1;
@@ -45,7 +45,7 @@ export class Folk {
       splash: (t, x, y, z, vx, vz, k) => { const n = Math.round(30 * k * few + 4); for (let i = 0; i < n; i++) { const a = i * 2.399963 + x, h = (i * 0.618034 + z * 0.37 + 9999) % 1, r = 0.25 + 0.75 * ((i * 0.381966) % 1), up = (1.6 + 4.2 * h * (1.15 - 0.6 * r)) * Math.sqrt(k); S.emit(t + 0.03 * h, x + Math.cos(a) * 0.22 * k, y, z + Math.sin(a) * 0.22 * k, vx + Math.cos(a) * r * 2.3 * k, up, vz + Math.sin(a) * r * 2.3 * k, 0.014 + 0.030 * h * h, 1, 0.5 + up * 0.13, 0.35 * h); }
         const m = Math.round(5 * k * few + 2); for (let i = 0; i < m; i++) { const a = i * 2.399963 + z, h = (i * 0.618034 + 0.2) % 1; S.emit(t, x + Math.cos(a) * 0.3 * k, y + 0.05, z + Math.sin(a) * 0.3 * k, vx * 0.9 + Math.cos(a) * 1.3 * k, (1.5 + 2.1 * h) * Math.sqrt(k), vz * 0.9 + Math.sin(a) * 1.3 * k, (0.5 + 0.55 * h) * k, 2, 0.55 + 0.35 * h, 0.30); } S.emit(t, x, y + 0.2, z, vx * 0.5, 0.9, vz * 0.5, 1.0 * k, 0, 1.3, 0.05); },
       puff: (t, x, y, z, vx, vz, k) => { for (let i = 0; i < (low ? 2 : 5); i++) { const h = (i * 0.618034) % 1; S.emit(t + i * 0.035, x, y + 0.05, z, vx * (0.92 - 0.1 * h) + (h - 0.5) * 0.7, 3.4 + 1.8 * h, vz * (0.92 - 0.1 * h) + (h - 0.5) * 0.5, (0.32 + 0.4 * h) * k, 0, 1.1 + 0.5 * h); } },
-      drip: (t, x, y, z, vx, vy, vz) => S.emit(t, x, y, z, vx, vy, vz, 0.018 + 0.016 * ((x * 7.3 + 9999) % 1), 1, 0.7, 0.22), foam: () => undefined, ring: (x, z, w) => this.ring?.(x, z, w), say: (w, l) => this.voice?.(w, l),
+      drip: (t, x, y, z, vx, vy, vz) => S.emit(t, x, y, z, vx, vy, vz, 0.018 + 0.016 * ((x * 7.3 + 9999) % 1), 1, 0.7, 0.22), foam: (x, z, r, k) => { if ((this.asked++ + this.stamps) % 3 === 0) this.stir?.(x, z, r, k); }, ring: (x, z, w) => this.ring?.(x, z, w), say: (w, l) => { if (this.now - (this.said.get(w) ?? -9) < 1.1) return; this.said.set(w, this.now); this.voice?.(w, l); }, // seven of them breathing would never stop
     };
   }
   async load() { await this.pod.load(); await this.maids.load(); }
@@ -55,9 +55,9 @@ export class Folk {
 
   /** `quiet` when there is no storm and nothing else has come up; `home` is the harbour. */
   update(t: number, dt: number, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, sailing: boolean, moored: boolean, calm: boolean, quiet: boolean, home: { x: number; z: number }, foam: Water["foam"]) {
-    const p = ship.root.position, d = Math.hypot(p.x - home.x, p.z - home.z), tall = cam.aspect < 1; this.on = sailing && quiet && d < (this.on ? 480 : 420);
+    const p = ship.root.position, d = Math.hypot(p.x - home.x, p.z - home.z), tall = cam.aspect < 1; this.on = sailing && quiet && d < (this.on ? 440 : 400);
     const place = sailing ? "sea" : !moored ? "" : cam.getWorldDirection(this.eye).x > 0.12 ? "right" : "left"; if (place !== this.where) { this.wait = this.where === "right" || this.where === "left" ? t + 1.6 : 0; this.where = place; this.pod.end(); this.maids.end(); }
-    this.stamps++; let q = 0; this.W.foam = (x, z, r, k) => { if ((q++ + this.stamps) % 3 === 0) foam(x, z, r, k); }; // the sea remembers where it was stirred, so each of them need only say so every third frame
+    this.now = t; this.stamps = (this.stamps + 1) % 3; this.asked = 0; this.stir = foam; // the sea remembers where it was stirred, so each of them need only say so every third frame
     if (place === "sea") { this.pod.update(t, dt, this.on, ship, waves, cam, calm, this.W); this.maids.update(t, dt, this.on, ship, waves, cam, calm, this.W); if (this.on && t > this.chat) { if (this.chat) this.voice?.("click", 0.4); this.chat = t + 6 + 9 * Math.abs(Math.sin(t * 1.7)); } }
     else if (place && t > this.wait) { // at anchor: a few of them go round in the dark water beyond the pier, and one woman watches the man who sits at the end of it
       const b = BAY[place as "left" | "right"], B = this.bay; B.x = home.x + b.x; B.z = home.z + b.z; B.rx = b.rx; B.rz = b.rz; B.turn = b.turn; this.pod.update(t, dt, true, ship, waves, cam, calm, this.W, B);
