@@ -72,7 +72,7 @@ def scrub(name,seed,r,n,size,q,lo):
     for k in range(6):o=r*.25*k**.5*R.uniform(.85,1.25);L.append((V((math.cos(k*2.4+a0)*o,math.sin(k*2.4+a0)*o,r*(.32-.07*k)*R.uniform(.7,1.2))),r*(.8-.07*k)*R.uniform(.85,1.15)))
     skirt=n//3
     for k in range(skirt): # leaves down to the ground all round, so that it stands on it
-        a=(k+R.uniform(-.4,.4))/skirt*math.tau*2;o=V((math.cos(a),math.sin(a),0));e=r*R.uniform(.3,.78);z=size*R.uniform(.8,1.1);g=R.uniform(.6,.8);p.spray(o*e+V((0,0,lo+z*.86+R.uniform(-.1,.16))),o*R.uniform(.1,.7)+UP+V((R.uniform(-.6,.6),R.uniform(-.6,.6),0)),o+V((R.uniform(-.7,.7),R.uniform(-.7,.7),.2)),z,q,(g*.96,g,g*.88),V((0,0,-.2*r)),r)
+        a=(k+R.uniform(-.4,.4))/skirt*math.tau*2;o=V((math.cos(a),math.sin(a),0));e=r*R.uniform(.28,.66);z=size*R.uniform(.8,1.1);g=R.uniform(.6,.8);p.spray(o*e+V((0,0,lo+z*.86+R.uniform(-.12,.06))),o*R.uniform(.1,.7)+UP+V((R.uniform(-.6,.6),R.uniform(-.6,.6),0)),o+V((R.uniform(-.7,.7),R.uniform(-.7,.7),.2)),z,q,(g*.96,g,g*.88),V((0,0,-.2*r)),r)
     p.crown(L,n-skirt,size,q,.8,(.98,1,.88),-.45*r,r*.8,0,-.85,(.4,1.0));return p.done(lo)
 def vine(name,seed,W,D,n,lo,hi):
     p=Plant(name,seed);R=p.R # hangs down from the origin, against a wall that faces -y in here
@@ -87,6 +87,6 @@ def vine(name,seed,W,D,n,lo,hi):
                 for l,(a,b,g) in zip(fc.loops,((0,0,t-1/seg),(1,0,t-1/seg),(1,1,t),(0,1,t))):g=tone*(.86+.26*g);l[p.col]=(g,g*1.02,g*.9,1);l[p.uv].uv=(u0+(a if f>0 else 1-a)*.246,.5025+b*.495)
             prev=pair
     return p.done(lo,hi)
-fig('fig_0',3,9.5,4.8,205,1.04,-.91);fig('fig_1',9,7,3.7,146,1.06,-.87);acacia('acacia_0',5,17,250,1.03,-.93);acacia('acacia_1',14,12.5,208,1.0,-.92);almond('almond_0',4,7.2,2.6,218,.8,-.88);almond('almond_1',11,5.8,1.2,178,.8,-.87)
+fig('fig_0',3,9.5,4.8,200,1.05,-.91);fig('fig_1',9,7,3.7,140,1.08,-.87);acacia('acacia_0',5,17,250,1.03,-.93);acacia('acacia_1',14,12.5,208,1.0,-.92);almond('almond_0',4,7.2,2.6,218,.8,-.88);almond('almond_1',11,5.8,1.2,178,.8,-.87)
 scrub('scrub_0',6,1.7,78,.45,0,-.97);scrub('scrub_1',8,1.4,67,.46,2,-.77);vine('vine_0',2,5.2,9.4,11,-8.64,1.17);vine('vine_1',7,3.4,4.8,7,-4.12,1.07)
 bpy.ops.export_scene.gltf(filepath=out,export_format='GLB',export_vertex_color='ACTIVE',export_all_vertex_colors=True)

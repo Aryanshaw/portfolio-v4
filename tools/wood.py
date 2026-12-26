@@ -45,7 +45,7 @@ class Wood:
         """Leaves another limb inside it and running with it, so that the fork opens gradually."""
         L=(to-at).length;A=along.normalized()*L*.42;B=((to-at).normalized()+V((0,0,lift))).normalized()*L*.3;w=V((s.R.uniform(-1,1),s.R.uniform(-1,1),s.R.uniform(-.4,.4)))*L*.05;P=[]
         for i in range(n+1):t=(i/n)**1.45;P.append(bend(at,A,to,B,1,t)+w*math.sin(t*math.tau))
-        s.tube(P,lambda k:r0*.4 if k==0 else r0+(r1-r0)*(k/n)**.75,lambda k:sides,tone,point=point);return P
+        s.tube(P,lambda k:r0*.4 if k==0 else (r0+(r1-r0)*(k/n)**.75)*(.88 if k==1 else 1),lambda k:sides,tone,point=point);return P
     def root(s,at,a,r,L,tone):
         """Comes down out of the trunk, runs a little way over the ground and goes under."""
         o=V((math.cos(a),math.sin(a),0));q=V((-o.y,o.x,0))*s.R.uniform(-.5,.5)*L;P=[at+o*r*.35+V((0,0,r*1.25)),at+o*r*1.0+q*.05+V((0,0,r*.38)),at+o*(r+L*.45)+q*.35+V((0,0,-r*.02)),at+o*(r+L)+q+V((0,0,-r*.62-.12))]
