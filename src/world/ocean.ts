@@ -199,9 +199,9 @@ export class Ocean {
     this.mesh = new THREE.Mesh(disc(opts.ang, opts.step, opts.wide), mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
-    this.mesh.add((this.drift = spindrift(opts.n > 128 ? 1700 : 600, this.u, LENGTHS[0], LENGTHS[1], LAND)), bowSpray(opts.n > 128 ? 1100 : 320, this.u), (this.prow = prow(this.u, LENGTHS[0], LENGTHS[1], opts.n <= 128)));
+    this.mesh.add((this.drift = spindrift(opts.n > 128 ? 1000 : 380, this.u, LENGTHS[0], LENGTHS[1], LAND)), (this.splash = bowSpray(opts.n > 128 ? 1100 : 320, this.u)), (this.prow = prow(this.u, opts.n <= 128)));
   }
-  private reflScale: number; private prow: THREE.Object3D; private drift: THREE.Object3D; private thrown = 0;
+  private reflScale: number; private prow: THREE.Object3D; private drift: THREE.Object3D; private splash: THREE.Object3D; private thrown = 0; private struck = 0;
   private rings: [number, number, number, number][] = [];
   /** A ring in the water, so many metres from crest to crest. A stone's is deeper and lasts longer than a fingertip's. */
   ring(t: number, x: number, z: number, wide: number, stone = false) { this.rings.unshift([x, z, t, stone ? -wide : wide]); this.rings.length = Math.min(8, this.rings.length); }
@@ -232,7 +232,7 @@ export class Ocean {
     const bx = ship.x + ship.fx * 17, bz = ship.z + ship.fz * 17, y = this.waves.height(bx, bz, t), rise = dt > 1e-3 ? clamp((y - this.bowY) / dt, -4, 4) : 0, now = Math.floor(t * 30), k = clamp(ship.speed / 13, 0, 1.5);
     this.bowY = y; this.slam = damp(this.slam, clamp(0.3 + rise * 0.55, 0, 1.7), 9, dt); // she throws most when the sea comes up to meet her
     this.drift.visible = this.waves.sea.value > 0.62; // below that nothing is torn off, and asking costs as much as drawing
-    const throw_ = clamp(smooth(ship.speed, 15, 34) * (0.5 + 0.24 * clamp((ship.dip ?? 0) + 0.4, 0, 3) + 0.25 * clamp(rise * 0.3, 0, 1)) + (ship.slam ?? 0) * (0.25 + 0.75 * smooth(ship.speed, 6, 20)), 0, 1.5); this.thrown = throw_ > 0.03 ? 2.2 : this.thrown - dt; this.prow.visible = this.thrown > 0; // by speed, and by how much sea there is in front of her
+    const throw_ = clamp(smooth(ship.speed, 15, 34) * (0.5 + 0.24 * clamp((ship.dip ?? 0) + 0.4, 0, 3) + 0.25 * clamp(rise * 0.3, 0, 1)) + (ship.slam ?? 0) * (0.25 + 0.75 * smooth(ship.speed, 6, 20)), 0, 1.5); this.thrown = throw_ > 0.03 ? 2.2 : this.thrown - dt; this.prow.visible = this.thrown > 0; this.struck = k * k * this.slam * (1 - 0.75 * throw_) > 0.02 ? 1.8 : this.struck - dt; this.splash.visible = this.struck > 0; // by speed, and by how much sea there is in front of her
     if (now < this.slot || now - this.slot > 64) this.slot = now - 1;
     if (now > this.slot) { const D = this.bow.image.data as Float32Array; for (; this.slot < now; ) { this.slot++; const o = (this.slot % 64) * 4; D[o] = bx; D[o + 1] = y; D[o + 2] = bz; D[o + 3] = k * k * this.slam * (1 - 0.75 * throw_); D[o + 256] = ship.fx; D[o + 257] = ship.fz; D[o + 258] = ship.speed; D[o + 259] = throw_; } this.bow.needsUpdate = true; }
     const M = this.moved, W = u.uWakeBox.value; M.w0.value.copy(steps > 1 ? this.wakeBox.set(X, Z, S, 0) : W); M.k0.value = this.wake[steps ? this.wi ^ 1 : this.wi].texture; M.e0.value = this.waves.before[0]; M.e1.value = this.waves.before[1]; M.d0.value = d[0]; M.d1.value = d[1];

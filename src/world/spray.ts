@@ -45,15 +45,14 @@ export function spindrift(n: number, u: Record<string, THREE.IUniform>, L0: numb
 }
 
 /**
- * What the stem throws up when she runs, or comes down off a crest. Four things that behave as differently as they look: a thick sheet turned over on either side, heavy drops
- * that leave it at every speed there is and fall as stones do, fine mist that stays behind and holds the light, and the small second splash where a drop lands.
+ * What the stem throws up when she runs, or comes down off a crest. Three things that behave as differently as they look: a thick sheet turned over on either side, heavy drops
+ * that leave it at every speed there is and fall as stones do, and fine mist that stays behind and holds the light.
  * All of it is told by the same thirty notes a second of where the stem was, which way she went, how fast, and how deep the bow was in it: nothing runs to a clock.
  */
-export function prow(u: Record<string, THREE.IUniform>, L0: number, L1: number, low: boolean) {
+export function prow(u: Record<string, THREE.IUniform>, low: boolean) {
   const root = new THREE.Group(), rand = rng(23), HEAD = `precision highp float; precision highp sampler2D; in vec3 position; uniform mat4 projectionMatrix,viewMatrix; uniform vec3 cameraPosition; uniform float uTime; uniform vec2 uWind; uniform sampler2D uBow,d0,d1; ${NOISE}${SKY}${FOG}
     float h1(float x){ return fract(sin(x*12.9898)*43758.5453); }
-    void note(float born,out vec4 A,out vec4 H){ float s=born*30.; int i=int(floor(s)); float f=s-floor(s); A=mix(texelFetch(uBow,ivec2(i&63,0),0),texelFetch(uBow,ivec2((i+1)&63,0),0),f); H=mix(texelFetch(uBow,ivec2(i&63,1),0),texelFetch(uBow,ivec2((i+1)&63,1),0),f); }
-    float seaH(vec2 x){ vec3 d=vec3(0.); for(int i=0;i<2;i++) d=textureLod(d0,(x-d.xz)/${L0.toFixed(2)},0.).xyz+textureLod(d1,(x-d.xz)/${L1.toFixed(2)},0.).xyz; return d.y; }`,
+    void note(float born,out vec4 A,out vec4 H){ float s=born*30.; int i=int(floor(s)); float f=s-floor(s); A=mix(texelFetch(uBow,ivec2(i&63,0),0),texelFetch(uBow,ivec2((i+1)&63,0),0),f); H=mix(texelFetch(uBow,ivec2(i&63,1),0),texelFetch(uBow,ivec2((i+1)&63,1),0),f); }`,
   FRAG = `precision highp float; precision highp sampler2D; uniform vec3 cameraPosition,uSunDir,uSunCol; uniform float uTime; out vec4 o; ${NOISE}${SKY}
     // water in the air is dark against the light and burns where the light is behind it
     vec3 wet(vec3 p,vec3 amb,float n,float thin){ float mu=max(0.,dot(normalize(p-cameraPosition),uSunDir)); return vec3(.86,.92,.95)*(amb*(.50+.62*n)+uSunCol*(.03+.05*n+(.10*pow(mu,3.)+.32*pow(mu,14.))*thin)); }`;
@@ -83,9 +82,5 @@ export function prow(u: Record<string, THREE.IUniform>, L0: number, L1: number, 
       vec3 p=vec3(A.x,A.y+.4,A.z)-vec3(fw.x,0.,fw.y)*back+vec3(sd.x,0.,sd.y)*(2.2+back*.32); p.xz+=(sd*(9.+13.*g)*(.5+.5*P)+fw*H.z*.80)*dr+uWind*a*(1.2+a*1.3); p.y+=(3.5+7.*g)*(.35+.65*P)*dr*(1.-.25*e)-.5*a*a; float size=(1.2+1.3*r.w)*(.7+1.9*sqrt(t))*(.7+.45*P);
       vec4 c=viewMatrix*vec4(p,1.); float an=r.w*6.28+a*(g-.5)*.8; q=position.xy; c.xy+=mat2(cos(an),sin(an),-sin(an),cos(an))*position.xy*vec2(1.35,1.)*size*1.6; al=P*smoothstep(0.,.10,t)*pow(1.-t,1.3)*.36*smoothstep(3.,14.,-c.z); if(al<.006) return; sd_=r.w+g; vP=p; amb=sky(vec3(0.,1.,0.),7.); air=vec4(airColor(normalize(p-cameraPosition)),airDepth(cameraPosition,p)); gl_Position=projectionMatrix*c; }`,
     `in vec2 q; in float al,sd_,t; in vec3 vP; flat in vec3 amb; flat in vec4 air; void main(){ float d=length(q)*2.; if(d>1.) discard; float n=fbm(q*2.1+sd_*37.)*.5+fbm(q*5.3+sd_*71.-t*.4)*.32+fbm(q*13.+sd_*13.)*.18, k=smoothstep(.10,.62,(1.-d*d)*.92-(1.-n)*(.80+.5*t)+.16)*min(1.,al); if(k<.004) discard; o=vec4(mix(wet(vP,amb,n,1.),air.rgb,air.a),k); }`, 9);
-  // and where a drop comes down, it knocks a small crown out of the water
-  add(many(low ? 80 : 300), `in vec4 r; out vec2 q; out float al,t,sd_; out vec3 vP; flat out vec3 amb; flat out vec4 air;
-    void main(){ gl_Position=vec4(2.,2.,2.,1.); ${THROW} if(on<.5) return; float fall=(v0.y+sqrt(max(0.,v0.y*v0.y+19.6*1.2)))/9.8, b=a-fall; if(b<0.||b>.42) return; float dr=(1.-exp(-.35*fall))/.35; vec2 at=p0.xz+v0.xz*dr+uWind*fall*fall*.7; float y=seaH(at), size=(.35+.85*r.w)*(.5+1.6*b); t=b/.42; vP=vec3(at.x,y,at.y); vec4 c=viewMatrix*vec4(vP,1.); if(c.z>-1.) return; c.xy+=vec2(position.x*1.5,position.y+.42)*size; q=position.xy+vec2(0.,.5); al=.8*(1.-t)*smoothstep(0.,.1,t); sd_=r.w*31.+i; amb=sky(vec3(0.,1.,0.),7.); air=vec4(airColor(normalize(vP-cameraPosition)),airDepth(cameraPosition,vP)); gl_Position=projectionMatrix*c; }`,
-    `in vec2 q; in float al,t,sd_; in vec3 vP; flat in vec3 amb; flat in vec4 air; void main(){ float x=q.x*2., rim=.30+.55*x*x, thread=vn(vec2(x*5.+sd_*7.,q.y*1.5-t*2.)), top=rim*(.7+.9*thread)*(1.-.55*t); float k=smoothstep(top,top-.16,q.y)*smoothstep(0.,.07,q.y)*smoothstep(1.,.7,abs(x))*smoothstep(.28+.3*t,.62+.2*t,thread+.35*(1.-q.y))*al; if(k<.01) discard; o=vec4(mix(wet(vP,amb,.6+.4*thread,.8),air.rgb,air.a),k); }`, 8);
   return root;
 }
