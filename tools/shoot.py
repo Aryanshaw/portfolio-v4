@@ -1,10 +1,11 @@
 """Look at any part of the world, from anywhere. Needs the dev server on :3100, or SITE=http://127.0.0.1:PORT for a build that exposes __w.
   ~/.claude/skills/motion-studio/.venv/bin/python tools/shoot.py OUTDIR SPEC [SPEC...] [--low] [--phone] [--ms] [--strip N DT] [--size W H] [--ui]
 
-SPEC, the shots a visitor sees:  title  sail  letter  lagoon  lagoon/0  fort/2 ...  serpent  storm  spines  drake  sky  ball  dutch
+SPEC, the shots a visitor sees:  title  sail  letter  act/kraken+6 (that part of the storm's story, so many seconds in)  lagoon  lagoon/0  fort/2 ...  serpent  storm  spines  drake  sky  ball  dutch
 SPEC, a free camera:  NAME=ANCHOR:px,py,pz,lx,ly,lz,fov[,mood[,shadowRadius[,dof]]]
   metres, y up, relative to the anchor and turned with its heading.
   ANCHOR: an isle id | ship | helm (the ship at full sail) | sea (by the ship, but heights measured from the water under the camera) | bottle | captain.ship | captain.ISLE | serpent | spines | drake | sky | ball | dutch
+          | giant+9 | kraken+6 | eye+11 | raiders+8 (so many seconds into its part of the story)
   e.g.  face=captain.lagoon:0.6,1.2,1.8,0,0.9,0,30      hull=ship:12,2,20,0,4,0,40,gold
 --waterline    how far waves.height() is from the surface as drawn, in metres, by distance from the camera
 --scale S     draw the world at S of the screen's size, as the page does on a slower machine (0.5 is its floor)
@@ -35,6 +36,7 @@ JS = r'''async ([spec, free, ms, n, dt, wl, scale]) => {
     letter() { w.state = { mode: 'letter', isle: null, item: -1, near: null }; s.root.position.set(0, 0, 0); s.heading = .9; s.speed = 2; w.bottle.root.position.set(21, 0, 40); w.shotAt = w.t; run(150); },
     serpent() { X.dutch.t = -1; sail(100, 100, .4); run(1); X.next = 0; run(60 * 7); },
     storm() { run(1); sail(X.squall.x - 170, X.squall.z - 30, 1.75); run(60 * 9); },
+    act(name) { run(1); X.hunt.to('none'); X.hunt.rest = 0; X.hunt.armed = true; X.next = 1e9; sail(X.squall.x * 1.0 - 215, X.squall.z - 150, Math.atan2(215, -150)); const at = name.split('+'), order = ['gathering', 'kraken', 'raiders', 'giant', 'escape', 'clear']; run(5); let n = 0; if (at[0] === 'gathering') run(1); else while (X.act !== at[0] && n++ < 60 * 130) w.step(one); run(Math.round(60 * (+at[1] || 0))); },
     spines() { run(1); X.seen.delete('spines'); sail(X.squall.x - 60, X.squall.z - 20, 1.6); run(60 * 7); },
     sky() { sail(1100, 1130, 2.36); run(120); s.root.position.set(1125, 0, 1125); run(300); w.yaw = .5; w.shotAt = w.t; run(3); },
     ball() { const b = X.ball.position; sail(b.x - 60, b.z + 60, .5); run(30); w.hold = { p: [b.x + 4, 3.4, b.z + 9], l: [b.x, 1.6, b.z], fov: 44 }; run(3); },
@@ -46,13 +48,15 @@ JS = r'''async ([spec, free, ms, n, dt, wl, scale]) => {
   if (free) {
     const id = free.anchor, wild = { serpent: () => X.serp.head, spines: () => X.spines.g, drake: () => X.drake.g, sky: () => X.wall.g, ball: () => X.ball, dutch: () => X.dutch.g };
     const cap = (root) => { let r; root.traverse((o) => { if (!r && o.userData.captain) r = o; }); return r; };
-    if (wild[id]) { set[id](); anchor = wild[id](); }
+    const [story, sec] = id.split('+'), cast = { giant: () => X.giant.g, kraken: () => X.kraken.g, eye: () => X.kraken.head, raiders: () => { const o = w.ship.root.clone(false); const r = X.raiders.ships[0]; o.position.copy(r.p); o.rotation.y = -r.h; o.updateMatrixWorld(); return o; } };
+    if (cast[story]) { set.act((story === 'eye' ? 'kraken' : story) + '+' + (sec || 0)); anchor = cast[story](); }
+    else if (wild[id]) { set[id](); anchor = wild[id](); }
     else if (id === 'helm') { set.title(); s.speed = s.throttle = 13; w.state = { ...w.state, mode: 'sail' }; run(60 * 9); anchor = s.root; }
     else if (id === 'ship' || id === 'sea') { set.title(); anchor = s.root; }
     else if (id === 'bottle') { set.letter(); anchor = w.bottle.root; }
     else if (id.startsWith('captain.')) { const k = id.slice(8); if (k === 'ship') { set.title(); anchor = cap(s.root); } else { isle(k); anchor = cap(w.isles.get(k).group); } if (!anchor) throw Error('no captain at ' + k); }
     else { isle(id); anchor = w.isles.get(id).group; }
-  } else { const [id, k] = spec.split('/'); if (set[id]) set[id](); else isle(id, k === undefined ? -1 : +k); }
+  } else { const [id, k] = spec.split('/'); if (set[id]) set[id](k); else isle(id, k === undefined ? -1 : +k); }
   if (free) { free.v0 = [...free.v]; if (free.mood) await w.sky.load(free.mood); }
   const aim = () => { if (!free) return; const v = free.v, o = new V(), d = new V(); anchor.updateWorldMatrix(true, false); o.setFromMatrixPosition(anchor.matrixWorld); d.set(0, 0, 1).transformDirection(anchor.matrixWorld); const y = Math.atan2(d.x, d.z), c = Math.cos(y), e = Math.sin(y), at = (x, h, z) => [o.x + x * c + z * e, o.y + h, o.z - x * e + z * c]; if (free.anchor === 'sea') { const p = at(v[0], 0, v[2]), h = w.ocean.waves.height(p[0], p[2]) - o.y; v[1] = free.v0[1] + h; v[4] = free.v0[4] + h; } w.cam.clearViewOffset(); w.hold = { p: at(v[0], v[1], v[2]), l: at(v[3], v[4], v[5]), fov: v[6] || 40, mood: free.mood || undefined, shadow: free.shadow || 60, dof: free.dof || 0 }; };
   const tick = (d) => { aim(); w.step(d); if (w.hold && X.built) X.update(w.t, d, s, w.ocean.waves, w.cam, w.state.mode, w.state.isle, w.calm); aim(); };
@@ -70,7 +74,7 @@ JS = r'''async ([spec, free, ms, n, dt, wl, scale]) => {
   return [shots, cost]; }'''
 need = {s.split('=')[1].split(':')[0] if '=' in s else s.split('/')[0] for s in specs}
 need = {n.replace('captain.', '') for n in need}; need = {{'drake': 'forge', 'dutch': 'graves', 'sail': 'lagoon'}.get(n, n) for n in need}
-isles = [i for i in ISLES if i in need]; wild = need & {'serpent', 'storm', 'spines', 'sky', 'ball', 'forge', 'graves'}
+isles = [i for i in ISLES if i in need]; need = {n.split('+')[0] for n in need}; wild = need & {'act', 'giant', 'kraken', 'eye', 'raiders', 'serpent', 'storm', 'spines', 'sky', 'ball', 'forge', 'graves'}
 lock = open('/tmp/pirate-shoot.lock', 'w'); fcntl.flock(lock, fcntl.LOCK_EX)
 import re, subprocess, time
 for _ in range(40):  # and only when there is memory for it

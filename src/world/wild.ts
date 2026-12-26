@@ -3,6 +3,11 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { model } from "./assets";
 import { canvasTexture, cloth, halo } from "./isles/common";
 import { drake } from "./drake";
+import { Burst } from "./burst";
+import { Giant, lightning } from "./giant";
+import { Hunt } from "./hunt";
+import { Kraken } from "./kraken";
+import { Raiders } from "./raiders";
 import { isle } from "./layout";
 import { Serpent } from "./serpent";
 import { Spray } from "./spray";
@@ -14,6 +19,8 @@ import type { Waves } from "./waves";
 export type Sight = "serpent" | "spines" | "drake" | "sky" | "ball" | "dutchman" | "spout";
 export const SIGHTS: Sight[] = ["serpent", "spines", "drake", "sky", "ball", "dutchman", "spout"];
 type V = THREE.Vector3; const V3 = THREE.Vector3;
+/** The kraken holds her this long, unless it is hurt enough to let go sooner. */
+const LET = 17;
 const mat = (c: number, r: number, o: THREE.MeshStandardMaterialParameters = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o }); m.userData.rim = 0.4; return weather(m); };
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, into: THREE.Object3D, p?: [number, number, number], r?: [number, number, number]) => { const o = new THREE.Mesh(g, m); if (p) o.position.set(...p); if (r) o.rotation.set(...r); o.castShadow = o.receiveShadow = true; o.layers.enable(1); o.frustumCulled = false; into.add(o); return o; };
 
@@ -28,26 +35,32 @@ export class Wild {
   seen = new Set<Sight>(); onSight?: (s: Sight) => void;
   /** Places where something beats the water white, for the sea to draw: x, z, radius, strength. */
   stir = Array.from({ length: 8 }, () => new THREE.Vector4()); private stirs = 0;
-  act: Act = "none"; /** How near the worst of it is, 0 to 1. */ danger = 0;
+  private hunt = new Hunt();
+  get act(): Act { return this.hunt.act; } /** How near the worst of it is, 0 to 1. */ get danger() { return this.hunt.danger; } /** What she is running from. */ threat: V | null = null; /** The way out of it. */ get way(): V | null { return this.hunt.way; }
+  /** Blows that the camera should feel, 0 to 1, dying away by themselves. */ get shake() { return this.hunt.shake; } /** Single great waves, newest last: see Swell. */ get swell() { return this.hunt.swell; }
+  /** A voice, or a blow, for whoever makes the sound: "kraken", "giant", "hit", "crash", "horn", "boom". */ cry?: (what: string, loud: number) => void;
   /** Whatever deserves a turn of the head. */
   look: V | null = null; thunder?: () => void;
   private stare = new Map<Sight, number>(); private low = typeof location !== "undefined" && (/q=low/.test(location.search) || matchMedia("(pointer: coarse)").matches);
   private sq = new Squall(this.low); spray = new Spray(this.low ? 70 : 150);
   private serp = new Serpent();
+  /** What the storm's story is told with. */ air = new Burst(this.low ? 130 : 340, 8); private kraken = new Kraken(this.low, this.hunt, this.air); private raiders = new Raiders(this.low, this.hunt, this.air); private giant = new Giant(this.low, this.hunt, this.air); private far = new V3(); private course = 0;
   private spines = { g: new THREE.Group(), t: 0, up: 0, owed: 0, b: 0, w: 0, pulse: { value: 0 }, lit: { value: 0 }, inv: { value: new THREE.Matrix4() } };
+  /** A shot of hers, on its way from p: has it met anything? */
+  struck(p: V, v: V, dt: number, t: number) { return this.kraken.hit(p, v, dt, t) || this.raiders.hit(p, v, dt, t); }
   drake = drake;
   private wall = { g: new THREE.Group(), on: false, k: 0, m: [] as THREE.Material[] }; private ball = new THREE.Group();
   private dutch = { g: new THREE.Group(), t: -1, d: new V3(), k: { value: 0 }, inv: { value: new THREE.Matrix4() }, lamps: [] as THREE.Sprite[] }; private next = 14;
-  get squall() { return this.sq.at; } get storm() { return this.sq.storm; } get spouts() { return this.sq.columns; }
+  get squall() { return this.sq.at; } get storm() { return this.hunt.storm(this.sq.storm); } get spouts() { return this.sq.columns; }
 
   private built = false; private out = false;
   async build(tick: () => Promise<unknown>) {
-    this.root.add(this.sq.root, this.spray.mesh, this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g); for (const g of [this.spines.g, this.wall.g, this.ball, this.dutch.g]) g.visible = false;
-    await this.serp.load(); await tick(); await this.makeSpines(); await tick(); await this.makeWall(tick); await tick(); await this.makeBall(); await tick(); await this.makeDutch();
+    this.root.add(this.sq.root, this.spray.mesh, this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.air.mesh, this.kraken.g, this.kraken.head, this.raiders.g, this.giant.g); this.hunt.onAct = (a) => this.turnTo(a); for (const g of [this.spines.g, this.wall.g, this.ball, this.dutch.g]) g.visible = false;
+    await this.serp.load(); await tick(); await this.makeSpines(); await tick(); await this.makeWall(tick); await tick(); await this.makeBall(); await tick(); await this.makeDutch(); await tick(); await this.kraken.load(); await tick(); await this.raiders.load(); await tick(); await this.giant.load();
     for (const k of SIGHTS) if (localStorage.getItem("seen-" + k)) this.seen.add(k);
   }
   /** Shows each of them once, far under the sea, so that its first real entrance has nothing left to load. */
-  async warm(tick: () => Promise<unknown>) { for (const g of [this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.spray.mesh, ...this.sq.weather]) { const y = g.position.y; g.position.y = -900; g.visible = true; await tick(); await tick(); g.visible = false; g.position.y = y; } this.built = true; }
+  async warm(tick: () => Promise<unknown>) { for (const g of [this.serp.g, this.spines.g, this.wall.g, this.ball, this.dutch.g, this.spray.mesh, this.air.mesh, this.kraken.g, this.kraken.head, this.raiders.g, this.giant.g, ...this.sq.weather]) { const y = g.position.y; g.position.y = -900; g.visible = true; await tick(); await tick(); g.visible = false; g.position.y = y; } this.built = true; }
 
   private foam = (x: number, z: number, r: number, k: number) => { if (this.stirs < 8) this.stir[this.stirs++].set(x, z, r, k); };
 
@@ -132,13 +145,13 @@ export class Wild {
   private sp = new V3(); private fw = new V3();
 
   update(t: number, dt: number, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, mode: string, at: string | null, calm: boolean) {
-    if (!this.built) return;
+    if (!this.built) return; this.tall = cam.aspect < 1;
     const p = ship.root.position, sailing = mode === "sail", look = cam.getWorldDirection(this.fw), inView = (q: V, far: number, y = 0) => { const v = this.sp.copy(q).sub(cam.position), l = v.length(); if (l > far) return false; if (v.dot(look) / l > 0.72) return true; v.copy(q).setY(q.y + y).project(cam); return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95; }; // the middle of the picture, or anywhere in it
     if (sailing && !this.out) this.next = Math.max(this.next, t + 11); this.out = sailing; this.stirs = 0; /* a little quiet water first */ this.hits = this.hits.filter((h) => h.until > t); for (const h of this.hits) this.foam(h.x, h.z, h.r, 0.9);
-    this.sq.update(t, dt, ship, cam, sailing, calm, this.thunder); this.saw("spout", this.sq.grip > 0.45, dt, 0.5);
+    { const x = p.x, z = p.z, h = ship.heading; this.sq.update(t, dt, ship, cam, sailing, calm, this.thunder); if (this.act === "kraken" || this.act === "giant") { p.x = x; p.z = z; ship.heading = h; } } /* the arms hold her harder than any wind */ this.hunt.update(t, dt, ship, this.sq.storm, sailing); this.tell(t, dt, ship, waves, sailing, calm); this.saw("spout", this.sq.grip > 0.45, dt, 0.5);
     if (sailing) for (let i = 0; i < 3; i++) { const f = this.sq.foot(i); if (Math.hypot(f.x - p.x, f.z - p.z) < 150) this.foam(f.x, f.z, i ? 6 : 8.5, 0.9); }
-    // in the worst of it, something with a very long back
-    const s = this.spines; s.up = damp(s.up, this.storm > 0.25 ? 1 : 0, this.storm > 0.02 ? 0.7 : 6, dt); s.g.visible = s.up > 0.02; { const bow = ship.heading - Math.PI / 2, off = Math.atan2(Math.sin(s.b - bow), Math.cos(s.b - bow)); if (s.up < 0.03) s.b = bow - 0.8; else { s.w = damp(s.w, 0.055 + 0.13 * smooth(Math.abs(off), 1.1, 1.9), 0.6, dt); s.b += s.w * dt; } } // it crosses ahead of her; and if the wind spins her round, it comes round too
+    // in the worst of it, something with a very long back. When the story begins it is ahead of her, and coming: it goes down just before it goes under her
+    const s = this.spines, dread = this.act === "gathering", T = this.hunt.T; s.up = damp(s.up, dread ? (T > 1 && T < 7 ? 1 : 0) : this.storm > 0.25 && !this.hunt.on ? 1 : 0, dread ? 0.9 : this.storm > 0.02 ? 0.7 : 6, dt); s.g.visible = s.up > 0.02; { const bow = ship.heading - Math.PI / 2, off = Math.atan2(Math.sin(s.b - bow), Math.cos(s.b - bow)); if (s.up < 0.03) s.b = bow - 0.8; else { s.w = damp(s.w, 0.055 + 0.13 * smooth(Math.abs(off), 1.1, 1.9), 0.6, dt); s.b += s.w * dt; } } // it crosses ahead of her; and if the wind spins her round, it comes round too
     if (s.g.visible) {
       s.t += dt; const b = s.b, R = 104, x = p.x + Math.cos(b) * R, z = p.z + Math.sin(b) * R, sw = calm ? 0 : 1; s.g.position.set(x, waves.height(x, z, t) * 0.35 - 0.6 + 1.3 * Math.sin(s.t * 0.4) - 24 * (1 - smooth(s.up, 0.02, 0.95)), z); s.g.rotation.set(0.022 * Math.sin(s.t * 0.4 + 1) * sw, -b, 0.03 * Math.sin(s.t * 0.27) * sw);
       s.g.updateMatrixWorld(); s.inv.value.copy(s.g.matrixWorld).invert(); s.pulse.value = -75 + ((s.t * 13) % 185); s.lit.value = 0.85 * this.storm * smooth(s.up, 0.5, 1); const c = Math.cos(b), e = Math.sin(b); // along its back is (-e, c); towards the ship is (-c, -e)
@@ -147,7 +160,7 @@ export class Wild {
       this.saw("spines", s.up > 0.5 && inView(s.g.position, 260, 6), dt, 1.6, 0.4);
     }
     // the serpent comes up beside a ship that has been sailing for a while
-    const q = this.serp; if (sailing && q.t < 0 && t > this.next && this.storm < 0.1 && (this.dutch.t < 0 || this.dutch.t > 23) && Math.hypot(p.x, p.z) < 640) { this.next = t + 70 + Math.random() * 50; q.rise(p, ship.fx, ship.fz, Math.random() < 0.5 ? -1 : 1, cam.aspect < 1); }
+    const q = this.serp; if (sailing && q.t < 0 && t > this.next && !this.hunt.on && this.storm < 0.1 && (this.dutch.t < 0 || this.dutch.t > 23) && Math.hypot(p.x, p.z) < 640) { this.next = t + 70 + Math.random() * 50; q.rise(p, ship.fx, ship.fz, Math.random() < 0.5 ? -1 : 1, cam.aspect < 1); }
     { const up = q.update(t, dt, p, waves, this.spray, this.foam); if (up) this.saw("serpent", up > 0.5 && inView(q.head.position, 190), dt); }
     // the drake keeps to its mountain
     this.drake.update(t, dt, cam, calm); if (this.drake.g.visible) this.saw("drake", at === "forge" && inView(this.drake.g.position, 420), dt, 2.2);
@@ -157,11 +170,34 @@ export class Wild {
     const b = this.ball; b.visible = Math.hypot(b.position.x - cam.position.x, b.position.z - cam.position.z) < 700; if (b.visible) { const { x, z } = b.position, to = Math.atan2(cam.position.x - x, cam.position.z - z) + 0.35 * Math.sin(t * 0.11), far = Math.hypot(cam.position.x - x, cam.position.z - z) > 400; this.turned = far ? to : this.turned + Math.atan2(Math.sin(to - this.turned), Math.cos(to - this.turned)) * (1 - Math.exp(-0.25 * dt)); const y = this.turned, c = Math.cos(y), e = Math.sin(y), h = (f: number, r: number) => waves.height(x + r * c + f * e, z - r * e + f * c, t), F = h(1.7, 0), B = h(-1.7, 0), P = h(0, 1.4), S = h(0, -1.4); b.rotation.set(-Math.atan2(F - B, 3.4), y, Math.atan2(P - S, 2.8), "YXZ"); b.position.y = this.afloat.value = (F + B + P + S) / 4 + 0.03; if (sailing) this.saw("ball", inView(b.position, 75), dt, 1); } // four corners on the water, so it lies as the water lies; and it drifts round to keep its passenger facing you
     this.attend();
     // and the other ship, which only sails near the graves
-    const g = isle("graves"), D = this.dutch, dg = Math.hypot(p.x - g.x, p.z - g.z); if (sailing && D.t < 0 && dg < 520 && dg > 250) { D.t = 0; const f = cam.aspect < 1 ? 150 : 108, r = cam.aspect < 1 ? 40 : 66; D.g.position.set(p.x + ship.fx * f - ship.fz * r, 0, p.z + ship.fz * f + ship.fx * r); D.d.set(ship.fz, 0, -ship.fx).addScaledVector(new V3(ship.fx, 0, ship.fz), 0.8).normalize(); /* across the bow, and in no hurry to be left behind */ } D.g.visible = D.t >= 0 && D.t < 23; if (D.t >= 0) { D.t += dt; const k = (D.k.value = smooth(D.t, 0, 4.5) * (1 - smooth(D.t, 17, 22))); D.g.position.addScaledVector(D.d, 9 * dt); D.g.position.y = -0.4 - 5 * (1 - smooth(D.t, 0, 6)) - 6 * smooth(D.t, 16, 22); D.g.rotation.set(0.035 * Math.sin(t * 0.6), Math.atan2(-D.d.x, -D.d.z), 0.05 * Math.sin(t * 0.8) + 0.06); D.g.updateMatrixWorld(); D.inv.value.copy(D.g.matrixWorld).invert(); for (const l of D.lamps) l.material.opacity = k * (0.85 + 0.15 * Math.sin(t * 1.7)); this.saw("dutchman", k > 0.6 && inView(D.g.position, 330), dt); if (D.t > 23) D.t = dg < 540 ? 24 : -1; }
-    this.spray.update(t); for (let i = this.stirs; i < 8; i++) this.stir[i].w = 0;
+    const g = isle("graves"), D = this.dutch, dg = Math.hypot(p.x - g.x, p.z - g.z); if (sailing && !this.hunt.on && D.t < 0 && dg < 520 && dg > 250) { D.t = 0; const f = cam.aspect < 1 ? 150 : 108, r = cam.aspect < 1 ? 40 : 66; D.g.position.set(p.x + ship.fx * f - ship.fz * r, 0, p.z + ship.fz * f + ship.fx * r); D.d.set(ship.fz, 0, -ship.fx).addScaledVector(new V3(ship.fx, 0, ship.fz), 0.8).normalize(); /* across the bow, and in no hurry to be left behind */ } D.g.visible = D.t >= 0 && D.t < 23; if (D.t >= 0) { D.t += dt; const k = (D.k.value = smooth(D.t, 0, 4.5) * (1 - smooth(D.t, 17, 22))); D.g.position.addScaledVector(D.d, 9 * dt); D.g.position.y = -0.4 - 5 * (1 - smooth(D.t, 0, 6)) - 6 * smooth(D.t, 16, 22); D.g.rotation.set(0.035 * Math.sin(t * 0.6), Math.atan2(-D.d.x, -D.d.z), 0.05 * Math.sin(t * 0.8) + 0.06); D.g.updateMatrixWorld(); D.inv.value.copy(D.g.matrixWorld).invert(); for (const l of D.lamps) l.material.opacity = k * (0.85 + 0.15 * Math.sin(t * 1.7)); this.saw("dutchman", k > 0.6 && inView(D.g.position, 330), dt); if (D.t > 23) D.t = dg < 540 ? 24 : -1; }
+    this.spray.update(t); this.air.update(t); for (let i = this.stirs; i < 8; i++) this.stir[i].w = 0;
+  }
+  /** A part of the story begins. */
+  private turnTo(a: Act) { const s = this.ship; if (!s) return; if (a === "kraken") { this.kraken.begin(s); this.course = this.clear(s); } if (a === "raiders") this.raiders.begin(s, this.tall); if (a === "giant") { this.giant.begin(s, 1); this.raiders.scatter(this.giant.g); } if (a === "escape") this.kraken.end(); if (a === "clear") this.giant.sink(); if (a === "none") { this.kraken.end(); this.raiders.end(); this.giant.end(); this.air.clear(); this.threat = this.look = null; } }
+  private ship?: Ship; private tall = false;
+  /** The heading with the most open water ahead of it: clear of the whirling part, and of the islands. */
+  private clear(s: Ship) { const p = s.root.position; let best = 1e9, to = s.heading; for (let i = 0; i < 32; i++) { const h = (i / 32) * Math.PI * 2, x = Math.sin(h), z = -Math.cos(h); let c = Math.abs(Math.atan2(Math.sin(h - s.heading), Math.cos(h - s.heading))) * 22; for (let l = 60; l < 720; l += 60) { const X = p.x + x * l, Z = p.z + z * l; c += Math.max(0, 170 - Math.hypot(X - this.squall.x, Z - this.squall.z)) * 0.6 + Math.max(0, Math.hypot(X, Z) - 500) * 0.3; } if (c < best) { best = c; to = h; } } return to; }
+  private say = (what: string, loud: number) => this.cry?.(what, loud);
+  /** Something far off that she should turn her head to: the camera keeps what it is told to look at well to one side, which suits a serpent at arm's length and loses a giant altogether. */
+  private aside(q: V, ship: Ship) { const p = ship.root.position, b = Math.atan2(q.x - p.x, -(q.z - p.z)), o = Math.atan2(Math.sin(b - ship.heading), Math.cos(b - ship.heading)), s = Math.sign(o) || 1, h = b + s * (this.tall ? 0.1 : 0.36 - Math.min(0.4, 38 / Math.max(60, Math.hypot(q.x - p.x, q.z - p.z)))); return this.far.set(p.x + Math.sin(h) * 200, q.y, p.z - Math.cos(h) * 200); }
+  /** Straight ahead, for eyes that have been somewhere else. */
+  private ahead(ship: Ship) { const p = ship.root.position, h = ship.heading + (this.tall ? 0.4 : 0.8); return this.far.set(p.x + Math.sin(h) * 200, 10, p.z - Math.cos(h) * 200); }
+  /** Each part of the story, as far as it has got. */
+  private tell(t: number, dt: number, ship: Ship, waves: Waves, sailing: boolean, calm: boolean) {
+    this.ship = ship; const h = this.hunt, a = h.act, T = h.T, p = ship.root.position, k = this.kraken, r = this.raiders, g = this.giant; if (!h.on) return; this.look = this.threat = null;
+    if (a === "escape" ? T < 6 : a === "raiders" ? T > 9 && T < 13 : a === "kraken" ? T < 2 || (T > 15.5 && T < 19) : false) this.look = this.ahead(ship);
+    if (a === "gathering") { if (T > 1.5 && T < 6.5) this.look = this.aside(this.spines.g.position, ship); if (T > 7) ship.speed = damp(ship.speed, 7, 0.5 * smooth(T, 7, 10), dt); }
+    if (k.on) {
+      k.update(t, dt, ship, waves, this.foam, calm, this.say); if (a === "kraken") { // held: she swings in its grip, and when it lets her go she is pointing at open water
+        ship.speed = damp(ship.speed, 1.6, 1.6, dt); const d = Math.atan2(Math.sin(this.course - ship.heading), Math.cos(this.course - ship.heading)); ship.heading += clamp(d * 0.4, -0.13, 0.13) * smooth(T, 1.5, 4) * dt; this.threat = this.squall; if (T > LET && k.on) k.leave(); if (k.gone) h.done = true; if (k.seen > 0.3) this.look = this.aside(k.eye, ship);
+      } else if (k.gone) k.end();
+    }
+    if (r.on) { r.update(t, dt, ship, waves, calm, this.say, 4.5); if (a === "raiders") { this.threat = r.lead.p; if (T < 7.5) this.look = this.aside(r.lead.p, ship); } }
+    if (g.on) { g.update(t, dt, ship, waves, calm, this.say); this.threat = g.g.position; if (a === "giant") { this.look = this.aside(g.face, ship); this.saw("spines", g.up > 0.5, dt, 1.6, 0.4); } lightning(g.flash(calm)); }
   }
   private door = new V3();
-  private attend() { if (this.wall.on) this.door.set(15, 8, 2).applyQuaternion(this.wall.g.quaternion).add(this.wall.g.position); const q = this.serp, D = this.dutch; this.look = q.t > 1 && q.t < 15 ? q.head.position : this.storm > 0.5 && this.spines.g.visible && !this.seen.has("spines") ? this.spines.g.position : D.t > 2 && D.t < 16 ? D.g.position : this.wall.on && this.wall.k > 0.5 && !this.seen.has("sky") ? this.door : null; }
+  private attend() { if (this.wall.on) this.door.set(15, 8, 2).applyQuaternion(this.wall.g.quaternion).add(this.wall.g.position); const q = this.serp, D = this.dutch; if (this.hunt.on) return; this.look = q.t > 1 && q.t < 15 ? q.head.position : this.storm > 0.5 && this.spines.g.visible && !this.seen.has("spines") ? this.spines.g.position : D.t > 2 && D.t < 16 ? D.g.position : this.wall.on && this.wall.k > 0.5 && !this.seen.has("sky") ? this.door : null; }
   /** A bearing for the page: where the weather is. */
   pin(v: V) { return v.copy(this.squall).setY(70); }
   clampSea(m: number) { return clamp(m, 0, 1.6); }

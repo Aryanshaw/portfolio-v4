@@ -41,7 +41,7 @@ export class Hands {
     const { w } = this, s = w.ship, b = this.balls.find((q) => !q.on), p = s.root.position; if (!b || w.t < this.ready || w.cam.position.distanceTo(p) > 200) return false; this.ready = w.t + 0.55;
     // the aim: whatever is under the pointer, or, in the sky, as far as a gun of this size will throw
     const to = this.e; if (this.far < 420) to.copy(this.hit); else { w.cam.getWorldDirection(this.d); this.d.set(this.at.x, this.at.y, 0.5).unproject(w.cam).sub(w.cam.position).setY(0).normalize(); to.copy(p).addScaledVector(this.d, 300).setY(0); }
-    const dx = to.x - p.x, dz = to.z - p.z, D = Math.max(1, Math.hypot(dx, dz)), side = Math.sign(dx * -s.fz + dz * s.fx) || 1, reach = Math.min(D, 380) / D; if (D < 22) return false;
+    const dx = to.x - p.x, dz = to.z - p.z, D = Math.max(1, Math.hypot(dx, dz)), side = Math.sign(dx * -s.fz + dz * s.fx) || 1, reach = Math.min(D, 380) / D; if (D < (w.wild.act === "kraken" ? 9 : 22)) return false;
     const along = clamp((dx * s.fx + dz * s.fz) * 0.05, -7, 9); b.p.set(p.x + s.fx * along - s.fz * side * 5.2, p.y + 4.6, p.z + s.fz * along + s.fx * side * 5.2);
     const tx = p.x + dx * reach, tz = p.z + dz * reach, T = clamp(Math.hypot(tx - b.p.x, tz - b.p.z) / 95, 0.5, 3.4); b.v.set((tx - b.p.x) / T, (to.y * reach - b.p.y) / T + 4.9 * T, (tz - b.p.z) / T); b.on = b.m.visible = true; b.m.position.copy(b.p);
     const n = this.d.copy(b.v).normalize(); for (let i = 0; i < 26; i++) { const k = 2 + i * 0.8, h = (i * 0.618) % 1, j = (i * 0.382) % 1; w.wild.spray.emit(w.t + i * 0.003, b.p.x + n.x, b.p.y + n.y, b.p.z + n.z, n.x * k + (h - 0.5) * 4 + s.fx * s.speed, 2.6 + n.y * k + 2.4 * j, n.z * k + (j - 0.5) * 4 + s.fz * s.speed, 1.6 + 2.2 * h); } // a bank of smoke, rolling out along the shot
@@ -66,6 +66,7 @@ export class Hands {
     } else { this.light.intensity = 0; this.glow.visible = false; }
     this.flash *= Math.exp(-14 * dt); if (this.flash > 0.02) { this.light.position.copy(this.lp); this.light.distance = 60; this.light.intensity = this.flash * 2600; this.glow.visible = true; this.glow.position.copy(this.lp); this.glow.scale.setScalar(4 + 13 * this.flash); this.glow.material.opacity = Math.min(1, this.flash * 1.6); }
     for (const b of this.balls) if (b.on) {
+      if (w.wild.struck(b.p, b.v, dt, w.t)) { b.on = b.m.visible = false; w.sound.plop(0.24, 0.9); continue; }
       b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); b.m.position.copy(b.p); const g = w.ground(b.p.x, b.p.z), y = g > 0.2 ? g : w.ocean.waves.height(b.p.x, b.p.z); if (b.p.y > y && b.p.y > -5) continue;
       b.on = b.m.visible = false; const far = b.p.distanceTo(cam.position); if (g > 0.2) { for (let i = 0; i < 10; i++) { const a = i * 2.4; w.wild.spray.emit(w.t, b.p.x, y + 0.3, b.p.z, Math.cos(a) * (2 + (i % 3)), 4 + (i % 4) * 1.6, Math.sin(a) * (2 + (i % 3)), 1.2); } } else { this.splash(b.p.x, b.p.z, 22, 2.2, 15); w.ocean.poke(b.p.x, b.p.z, 2.6, -11); w.ocean.ring(w.t, b.p.x, b.p.z, 7, true); w.wild.hits.push({ x: b.p.x, z: b.p.z, r: 5, until: w.t + 0.5 }); }
       w.sound.plop(0.32, 0.9 * clamp(90 / far, 0.15, 1));
