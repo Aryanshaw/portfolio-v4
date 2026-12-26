@@ -40,7 +40,7 @@ export class Giant {
 
   get on() { return this.T >= 0; }
   /** Stands up ahead of her and off to one side. */
-  begin(ship: Ship, side: number) { const p = ship.root.position, f = clamp(210 + ship.speed * 11, 270, 430), r = side * 156; this.T = 0; this.side = this.flank = side; this.g.position.set(p.x + ship.fx * f - ship.fz * r, -DEEP, p.z + ship.fz * f + ship.fx * r); this.head = Math.atan2(p.x - this.g.position.x, p.z - this.g.position.z) - side * 1.2; this.yaw = this.nod = this.up = 0; this.lift[0] = this.lift[1] = 0; this.stepAt = 13.2; this.down = true; this.sinking = false; this.wet.value = 1; this.pulse.value = -60; this.g.visible = true; }
+  begin(ship: Ship, side: number, tall: boolean) { const p = ship.root.position, f = clamp(210 + ship.speed * 11, 270, 430), r = side * (tall ? 58 : 156); this.T = 0; this.side = this.flank = side; this.g.position.set(p.x + ship.fx * f - ship.fz * r, -DEEP, p.z + ship.fz * f + ship.fx * r); this.head = Math.atan2(p.x - this.g.position.x, p.z - this.g.position.z) - side * 1.2; this.yaw = this.nod = this.up = 0; this.lift[0] = this.lift[1] = 0; this.stepAt = 13.2; this.down = true; this.sinking = false; this.wet.value = 1; this.pulse.value = -60; this.g.visible = true; }
   end() { this.T = -1; this.g.visible = false; this.roar = this.up = 0; }
   sink() { this.sinking = true; }
 
@@ -51,6 +51,8 @@ export class Giant {
     const dx = p.x - g.position.x, dz = p.z - g.position.z, D = Math.hypot(dx, dz) || 1, to = Math.atan2(dx, dz);
     // it wades after her: a step every six seconds or so, and all of it leans into each
     if (T > 10 && !this.sinking) { this.head += clamp(turn(this.head, to - this.flank * 0.8), -1, 1) * 0.10 * dt; const v = 5.5 * smooth(T, 11, 15) * smooth(D, 95, 150); g.position.x += Math.sin(this.head) * v * dt; g.position.z += Math.cos(this.head) * v * dt; }
+    if (D < 175 && this.up > 0.2) { // she never runs into it: the wash of it carries her round, and it gives a little ground
+      const k = smooth(175 - D, 0, 85), b = Math.atan2(-dx, dz), o = turn(ship.heading, b); if (Math.abs(o) < 1.5) ship.heading -= (Math.sign(o) || 1) * k * (1.5 - Math.abs(o)) * 0.42 * dt; const m = Math.max(k * 13 * dt, 84 - D); g.position.x -= (dx / D) * m; g.position.z -= (dz / D) * m; }
     const breathe = Math.sin(t * 0.75), sway = Math.sin(T * 0.42); g.position.y = -DEEP * (1 - this.up) - 1.5 + 1.2 * breathe * 0.5; g.rotation.y = this.head;
     // the arm that comes out of the sea and goes back into it
     const since = T - this.stepAt, k = this.side > 0 ? 1 : 0, arm = clamp(since, -0.01, 9); let raise = 0; if (since > 0 && !calm) { raise = smooth(arm, 0, 2.5) * (1 - smooth(arm, 2.75, 3.6)); if (arm > 3.42 && this.down) { this.down = false; this.blow(t, waves, cry); } if (since > 7.2) { this.stepAt = T; this.down = true; this.side *= -1; } }

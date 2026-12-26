@@ -52,9 +52,10 @@ export class Kraken {
   }
 
   /** Comes up round a ship that lies at p, heading f. */
-  begin(ship: Ship) { const p = ship.root.position; this.T = 0; this.leaving = -1; this.hits = 0; this.o.set(p.x, 0, p.z); this.f.set(ship.fx, 0, ship.fz); this.place(); this.arms.forEach((a) => { a.y = a.yTo = -70; a.pose = "sunk"; a.since = 0; a.hit = 0; a.up = false; a.ka.fill(0); a.kb.fill(0); }); this.g.visible = true; }
+  begin(ship: Ship, tall: boolean) { this.tall = tall; const p = ship.root.position; this.T = 0; this.leaving = -1; this.hits = 0; this.o.set(p.x, 0, p.z); this.f.set(ship.fx, 0, ship.fz); this.place(); this.arms.forEach((a) => { a.y = a.yTo = -70; a.pose = "sunk"; a.since = 0; a.hit = 0; a.up = false; a.ka.fill(0); a.kb.fill(0); }); this.g.visible = true; }
   /** They have hold of her, so where she turns, they turn; and a blow falls square to her side, and just short of it. */
-  private place() { const s = this.f; this.arms.forEach((a, i) => { const w = PLAN[i]; a.base.set(s.x * w.f - s.z * w.r, 0, s.z * w.f + s.x * w.r); a.az = w.square ? Math.atan2(s.z * w.r, -s.x * w.r) : Math.atan2(-a.base.x, -a.base.z); }); }
+  private tall = false;
+  private place() { const s = this.f, n = this.tall; this.arms.forEach((a, i) => { const w = PLAN[i], r = n ? Math.sign(w.r) * Math.min(Math.abs(w.r), w.square ? 37 : 16) : w.r, f = n && i !== 1 ? w.f + 24 : w.f; a.base.set(s.x * f - s.z * r, 0, s.z * f + s.x * r); a.az = w.square ? Math.atan2(s.z * w.r, -s.x * w.r) : Math.atan2(-a.base.x, -a.base.z); }); }
   /** It has had enough. */
   leave() { if (this.leaving < 0 && this.T >= 0) this.leaving = this.T; }
   end() { this.T = -1; this.g.visible = this.head.visible = false; this.seen = 0; }
@@ -108,6 +109,6 @@ export class Kraken {
     this.tex.needsUpdate = true;
     // for a moment, in a trough, the thing itself
     const up = smooth(T, 8.8, 10.6) * (1 - smooth(T, 12.6, 14)) * (off >= 0 ? Math.max(0, 1 - off) : 1); this.head.visible = up > 0.01;
-    if (this.head.visible) { const x = this.o.x + this.f.x * 26 - this.f.z * 38, z = this.o.z + this.f.z * 26 + this.f.x * 38; this.hy = waves.height(x, z, t); this.head.position.set(x, this.hy - 11 + 11.4 * up + 0.4 * Math.sin(T * 0.9), z); this.head.rotation.y = Math.atan2(-(p.z - this.f.z * 45 - z), p.x - this.f.x * 45 - x) + 0.28; this.eye.copy(this.head.position).setY(this.hy + 2.5); this.seen = up; foam(x, z, 12, 0.8 * up); }
+    if (this.head.visible) { const l = this.tall ? 44 : 26, r = this.tall ? 31 : 38, x = this.o.x + this.f.x * l - this.f.z * r, z = this.o.z + this.f.z * l + this.f.x * r; this.hy = waves.height(x, z, t); this.head.position.set(x, this.hy - 11 + 11.4 * up + 0.4 * Math.sin(T * 0.9), z); this.head.rotation.y = Math.atan2(-(p.z - this.f.z * 45 - z), p.x - this.f.x * 45 - x) + 0.28; this.eye.copy(this.head.position).setY(this.hy + 2.5); this.seen = up; foam(x, z, 12, 0.8 * up); }
   }
 }
