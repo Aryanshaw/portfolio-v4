@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { model } from "./assets";
-import { LIVE, UNDER, type Water } from "./pod";
+import { LIVE, NIGHT, UNDER, type Water } from "./pod";
 import { FOG, NOISE, SKY, U, clamp, damp, smooth, weather } from "./shared";
 import type { Ship } from "./ship";
 import type { Waves } from "./waves";
@@ -14,7 +14,7 @@ const FROM: Record<string, string> = { head: "neck", clavL: "chest", armL: "clav
 type Arms = [number, number, number][]; // clavicle, upper arm, forearm, hand
 const TRAIL: Arms = [[0, 0, 0], [0.24, 0, -0.26], [-0.10, 0, -0.16], [0.1, 0, 0]], SCULL: Arms = [[0, 0, 0.03], [-0.16, 0, 0.34], [-0.34, 0.10, 0.06], [0.16, 0, 0.10]], OVER: Arms = [[0, 0, 0.35], [-2.25, 0, 0.05], [-0.30, 0, -0.10], [0.15, 0, 0]], REACH: Arms = [[0, 0, 0.12], [-1.5, 0, 0.1], [-0.35, 0, -0.1], [0.1, 0, 0]];
 const SIDES = [{ m: 1, n: ["clavL", "armL", "foreL", "handL"], f: "flukeL" }, { m: -1, n: ["clavR", "armR", "foreR", "handR"], f: "flukeR" }];
-const K = 200, SIZE = 1.07, A = new V3(), B = new V3(), X = new V3(), Y = new V3(), Z = new V3(), M = new THREE.Matrix4(), Q = new Quat(), Q2 = new Quat(), E = new THREE.Euler();
+const K = 200, A = new V3(), B = new V3(), X = new V3(), Y = new V3(), Z = new V3(), M = new THREE.Matrix4(), Q = new Quat(), Q2 = new Quat(), E = new THREE.Euler();
 
 /** Scales that begin one by one at the collarbone and shoulder, and are everywhere below. `r` is where a point is when she stands straight, in metres. Gives how far along the scale, how far across, which one it is, how much of it there is; and the slope of it. */
 const SCALES = `uniform mat4 uRest; varying vec3 vR;
@@ -26,9 +26,9 @@ const SCALES = `uniform mat4 uRest; varying vec3 vR;
 function dress(m: THREE.MeshStandardMaterial, rest: THREE.Matrix4, sea: { value: THREE.Vector4 }, wet: { value: number }) {
   m.userData = { w: 1, rim: 0.7 }; m.metalness = 0; m.side = THREE.DoubleSide; m.alphaTest = 0.4; m.vertexColors = true; m.envMapIntensity = 1.35; m.roughness = 0.42; if (m.map) m.map.anisotropy = 8;
   weather(m, (s) => {
-    s.uniforms.uRest = { value: rest }; s.uniforms.uSea = sea; s.uniforms.uWet = wet;
+    s.uniforms.uRest = { value: rest }; s.uniforms.uSea = sea; s.uniforms.uWet = wet; s.uniforms.uLive = NIGHT.uLive;
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nuniform float uTime; uniform vec4 uSea; uniform mat4 uRest; varying vec3 vR; varying float vHang;`).replace("#include <skinning_vertex>", `#include <skinning_vertex>\n${SWAY}\nvR=(uRest*vec4(position,1.)).xyz; vHang=color.a;`);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHang; uniform float uWet; uniform vec4 uSea;").replace("void main() {", `${SCALES}\nvoid main() {`)
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vHang; uniform float uWet,uLive; uniform vec4 uSea;").replace("void main() {", `${SCALES}\nvoid main() {`)
       .replace("#include <color_fragment>", `diffuseColor.rgb*=vColor.rgb; bool leaf=vMapUv.x>.5&&vMapUv.y>.5, hair=vMapUv.x>.5&&vMapUv.y<=.5, eye=vMapUv.x<.125&&vMapUv.y>.70&&vMapUv.y<.825; vec2 slope,co; vec4 sc=vec4(0.); float near_=0.;
         if(!leaf&&!hair&&!eye){ sc=scaly(vR,slope,co); float px=max(length(vec2(dFdx(co.y),dFdy(co.y))),1e-4); near_=smoothstep(1.1,.35,px); sc.w=mix(smoothstep(1.385,1.315,vR.y)*(1.-smoothstep(.13,.17,abs(vR.x)-max(0.,1.30-vR.y)*.30)),sc.w,smoothstep(1.6,.6,px));
           float pale=smoothstep(-.02,.09,vR.z)*smoothstep(-.9,.8,vR.y), edge=smoothstep(.80,.97,sc.y); vec3 c=mix(vec3(.030,.052,.062),vec3(.155,.185,.185),pale*.8+.20*sc.z); c*=.72+.5*sc.z; c=mix(c,vec3(.33,.37,.36),edge*.55*near_*(.4+.6*sc.z)); c*=mix(1.,.55+.6*smoothstep(0.,.35,sc.y),near_); diffuseColor.rgb=mix(diffuseColor.rgb,c,sc.w); }`)
@@ -50,14 +50,15 @@ type State = "gone" | "glide" | "ride" | "sink" | "rise" | "gaze" | "dive";
 class Mermaid {
   g = new THREE.Group(); state: State = "gone"; T = 0; next = 0; /** Where her neck is. */ p = new V3(); v = new V3(); h = 0; seed: number; look = new V3();
   private bones = new Map<string, THREE.Object3D>(); private at = new Map<string, V>(); private along: number[] = []; private road = new Float32Array(K * 3); private n = 0; private pos = LINE.map(() => new V3()); private qs = LINE.map(() => new Quat()); private hs = LINE.map(() => 0); private world = new Map<string, THREE.Quaternion>(); private phase = 0; private amp = 0.1; private scull = 0; private over = 0; private yaw = 0; private nod = 0; bob = 0; private rear = 0; rode = false; private owed = 0; private fl = 0; private was = [false, false]; H = 0; private sea = { value: new THREE.Vector4() }; private under = { value: new V3() }; private wet = { value: 1 }; private skin!: THREE.Mesh;
+  private size: number; private rate: number;
   constructor(src: THREE.Group, i: number) {
-    this.seed = i * 2.7 + 1; const b = clone(src) as THREE.Group; let mesh!: THREE.SkinnedMesh; b.traverse((o) => { this.bones.set(o.name, o); if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh; });
-    for (const n of [...LINE, ...LIMBS]) { this.at.set(n, this.bones.get(n)!.position.clone()); this.world.set(n, new Quat()); } const N = this.at.get("neck")!; for (const n of LINE) this.along.push(this.at.get(n)!.distanceTo(N) * SIZE); this.along.forEach((_, j) => { if (j) this.along[j] = this.along[j - 1] + this.at.get(LINE[j])!.distanceTo(this.at.get(LINE[j - 1])!) * SIZE; });
+    this.seed = i * 2.7 + 1; this.phase = i * 2.1; this.size = [1.08, 1.0][i % 2]; this.rate = [1, 1.17][i % 2]; const b = clone(src) as THREE.Group; let mesh!: THREE.SkinnedMesh; b.traverse((o) => { this.bones.set(o.name, o); if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh; });
+    for (const n of [...LINE, ...LIMBS]) { this.at.set(n, this.bones.get(n)!.position.clone()); this.world.set(n, new Quat()); } const N = this.at.get("neck")!; for (const n of LINE) this.along.push(this.at.get(n)!.distanceTo(N) * this.size); this.along.forEach((_, j) => { if (j) this.along[j] = this.along[j - 1] + this.at.get(LINE[j])!.distanceTo(this.at.get(LINE[j - 1])!) * this.size; });
     const j0 = mesh.skeleton.bones[0], rest = new THREE.Matrix4().makeTranslation(j0.position.x, j0.position.y, j0.position.z).multiply(mesh.skeleton.boneInverses[0]).multiply(mesh.bindMatrix); // the file keeps her in small whole numbers; this turns them back to metres
     const m = (mesh.material = (mesh.material as THREE.MeshStandardMaterial).clone()); dress(m, rest, this.sea, this.wet); mesh.castShadow = false; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.layers.disable(1); this.skin = mesh;
-    const lit = new THREE.ShaderMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, uRest: { value: rest }, uSea: this.sea, O: this.under, map: { value: m.map } },
+    const lit = new THREE.ShaderMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, ...NIGHT, uRest: { value: rest }, uSea: this.sea, O: this.under, map: { value: m.map } },
       vertexShader: `#include <common>\n#include <skinning_pars_vertex>\nattribute vec4 color; uniform float uTime; uniform vec4 uSea; uniform vec3 O; uniform mat4 uRest; varying float vD,vA; varying vec3 vN,vW,vR; varying vec2 vU; void main(){ vU=uv; vA=color.a; vR=(uRest*vec4(position,1.)).xyz; vec3 objectNormal=normal; vec3 transformed=position;\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>\n${SWAY} vec3 W=(modelMatrix*vec4(transformed,1.)).xyz; vec3 sea=uSea.xyz; vN=normalize(objectNormal); ${UNDER.replace("sea.x+dot(W.xz-O.xz,sea.yz)", "sea.x+dot(W.xz,sea.yz)")} }`,
-      fragmentShader: `varying float vD,vA; varying vec3 vN,vW; varying vec2 vU; uniform sampler2D map; uniform float uTime; uniform vec3 uSunCol; ${NOISE}${SKY}${FOG}${SCALES} void main(){ if(vD<0.) discard; vec4 t=texture2D(map,vU); if(t.a<.35) discard; bool leaf=vU.x>.5&&vU.y>.5, hair=vU.x>.5&&vU.y<=.5; vec2 sl,co; vec4 sc=scaly(vR,sl,co); if(leaf||hair) sc.w=0.; vec3 V=normalize(cameraPosition-vW), n=normalize(vN)*(gl_FrontFacing?1.:-1.), up=sky(vec3(0.,1.,0.),7.); float e=1.-abs(dot(n,V)), s=smoothstep(.40,.74,fbm(vR.xy*vec2(9.,3.)+vec2(0.,uTime*1.4)));
+      fragmentShader: `varying float vD,vA; varying vec3 vN,vW; varying vec2 vU; uniform sampler2D map; uniform float uTime,uLive; uniform vec3 uSunCol; ${NOISE}${SKY}${FOG}${SCALES} void main(){ if(vD<0.) discard; vec4 t=texture2D(map,vU); if(t.a<.35) discard; bool leaf=vU.x>.5&&vU.y>.5, hair=vU.x>.5&&vU.y<=.5; vec2 sl,co; vec4 sc=scaly(vR,sl,co); if(leaf||hair) sc.w=0.; vec3 V=normalize(cameraPosition-vW), n=normalize(vN)*(gl_FrontFacing?1.:-1.), up=sky(vec3(0.,1.,0.),7.); float e=1.-abs(dot(n,V)), s=smoothstep(.40,.74,fbm(vR.xy*vec2(9.,3.)+vec2(0.,uTime*1.4)));
         vec3 c=hair?t.rgb*vec3(.5):leaf?t.rgb*1.5:mix(t.rgb*.75,vec3(.075,.11,.12)*(.5+.9*sc.z),sc.w); c*=(up*.85+uSunCol*.06)*(.35+.65*max(n.y,0.)); c+=${LIVE}*(hair?.05*s:leaf?.05+.22*t.g*(.3+s):(.02+.40*e*e)*(.35+1.0*s))*mix(1.,2.6,smoothstep(7.,34.,distance(vW,cameraPosition))); c*=exp(-vD*vec3(1.5,.75,.62));
         float a=(leaf?.6:.92)*exp(-vD*.62)*smoothstep(0.,.05,vD), air=airDepth(cameraPosition,vW); gl_FragColor=vec4(mix(c*smoothstep(0.,.05,vD),airColor(-V)*a,air),a); }` });
     lit.side = THREE.DoubleSide; const low = new THREE.SkinnedMesh(mesh.geometry, lit); low.bind(mesh.skeleton, mesh.bindMatrix); low.frustumCulled = false; low.renderOrder = 5.4; mesh.parent!.add(low); low.matrixAutoUpdate = mesh.matrixAutoUpdate; low.position.copy(mesh.position); low.quaternion.copy(mesh.quaternion); low.scale.copy(mesh.scale);
@@ -67,6 +68,9 @@ class Mermaid {
   place(x: number, y: number, z: number, h: number, up: boolean) { this.p.set(x, y, z); this.h = h; this.n = K; for (let i = 0; i < K; i++) { const l = (K - 1 - i) * 0.05; this.road[i * 3] = x - (up ? 0 : Math.sin(h) * l); this.road[i * 3 + 1] = y - (up ? l : 0); this.road[i * 3 + 2] = z - (up ? 0 : Math.cos(h) * l); } this.hs.fill(h); this.was[0] = this.was[1] = false; }
   /** Takes the rise and fall of the water into the road itself, before she leaves by it. */
   settle() { for (let i = 0; i < this.n; i++) this.road[i * 3 + 1] += this.bob; this.p.y += this.bob; this.bob = 0; }
+  side = 1;
+  /** Moves all of her, and the road she is on. */
+  nudge(x: number, z: number) { for (let i = 0; i < this.n; i++) { this.road[i * 3] += x; this.road[i * 3 + 2] += z; } this.p.x += x; this.p.z += z; }
   /** Makes for a depth of y under water that stands at H. */
   deep(H: number, y: number, k: number) { this.v.y = clamp((H + y - this.p.y) * k, -2.6, 3); }
   to(s: State) { this.state = s; this.T = 0; }
@@ -76,7 +80,7 @@ class Mermaid {
   /** Lays her along the road, gives her tail its beat, her arms their work, and turns her head. */
   pose(t: number, dt: number, waves: Waves, W: Water, calm: boolean) {
     const R = this.road, s = this.state, up = s === "gaze" || s === "rise" || s === "sink", vh = this.v.length(); this.g.visible = true;
-    this.rear = damp(this.rear, s === "ride" ? 1 : 0, s === "ride" ? 1.6 : 2.4, dt); this.amp = damp(this.amp, s === "glide" ? 0.115 : s === "ride" ? 0.085 : s === "dive" ? 0.05 : 0.045, 2, dt); this.phase += dt * (s === "glide" || s === "ride" ? 5.6 + vh * 0.12 : s === "dive" ? 4.4 : 2.1) * (calm ? 0.7 : 1); this.scull = damp(this.scull, up ? 1 : 0, s === "dive" ? 5 : 1.8, dt); this.over = damp(this.over, s === "dive" ? 1 : 0, s === "dive" ? 4.5 : 1.5, dt); const E1 = 1 - Math.exp(-5 * dt);
+    this.rear = damp(this.rear, s === "ride" ? 1 : 0, s === "ride" ? 1.6 : 2.4, dt); this.amp = damp(this.amp, s === "glide" ? 0.115 : s === "ride" ? 0.085 : s === "dive" ? 0.05 : 0.045, 2, dt); this.phase += dt * (s === "glide" || s === "ride" ? 5.6 + vh * 0.12 : s === "dive" ? 4.4 : 2.1) * (calm ? 0.7 : 1) * this.rate; this.scull = damp(this.scull, up ? 1 : 0, s === "dive" ? 5 : 1.8, dt); this.over = damp(this.over, s === "dive" ? 1 : 0, s === "dive" ? 4.5 : 1.5, dt); const E1 = 1 - Math.exp(-5 * dt);
     for (let j = 0; j < LINE.length; j++) { const o = Math.atan2(Math.sin(this.h - this.hs[j]), Math.cos(this.h - this.hs[j])); this.hs[j] += o * (1 - Math.exp((-4.5 * dt) / (1 + j * 0.45))); }
     // her line, joint by joint, back along the road; when she rides with her head and shoulders up, the rest of her hangs lower the further back it is
     for (let j = 0, i = this.n - 1, run = 0; j < LINE.length; j++) { const want = this.along[j]; for (;;) { const a = i * 3, b = a - 3, l = i > 0 ? Math.hypot(R[a] - R[b], R[a + 1] - R[b + 1], R[a + 2] - R[b + 2]) : 1e9; if (run + l < want && i > 1) { run += l; i--; continue; } const f = l > 1e-5 ? Math.min(1, (want - run) / l) : 0; this.pos[j].set(R[a] + (R[b] - R[a]) * f, R[a + 1] + (R[b + 1] - R[a + 1]) * f + this.bob - this.rear * 0.95 * smooth(want, 0.02, 1.15), R[a + 2] + (R[b + 2] - R[a + 2]) * f); break; } }
@@ -94,8 +98,8 @@ class Mermaid {
     const tail = this.pos[LINE.length - 1], out = tail.y > h0 - 0.05; if (out !== this.was[0] && s === "dive") { if (!out) { W.splash(t, tail.x, h0, tail.z, 0, 0, 0.55); W.ring?.(tail.x, tail.z, 0.7); W.say?.("splash", 0.4); } } this.was[0] = out; const nose = this.pos[0].y > h0; if (nose !== this.was[1]) { if (!nose) W.splash(t, this.pos[0].x, h0, this.pos[0].z, 0, 0, 0.5); else W.ring?.(this.pos[0].x, this.pos[0].z, 0.6); } this.was[1] = nose;
     this.under.value.copy(o); { let y = -99; for (const q of this.pos) y = Math.max(y, q.y); this.skin.visible = y > h0 - 0.5; } // wholly under, only the light of her is drawn
   }
-  private set(n: string, p: V, q: THREE.Quaternion) { const b = this.bones.get(n)!; b.position.copy(p); b.quaternion.copy(q); b.scale.setScalar(SIZE); if (this.world.get(n) !== q) this.world.get(n)!.copy(q); }
-  private limb(n: string, x: number, y: number, z: number) { const u = FROM[n], q = this.world.get(u)!, b = this.bones.get(n)!; B.copy(this.at.get(n)!).sub(this.at.get(u)!).multiplyScalar(SIZE).applyQuaternion(q).add(this.bones.get(u)!.position); b.position.copy(B); this.world.get(n)!.copy(q).multiply(Q2.setFromEuler(E.set(x, y, z, "YXZ"))); b.quaternion.copy(this.world.get(n)!); b.scale.setScalar(SIZE); }
+  private set(n: string, p: V, q: THREE.Quaternion) { const b = this.bones.get(n)!; b.position.copy(p); b.quaternion.copy(q); b.scale.setScalar(this.size); if (this.world.get(n) !== q) this.world.get(n)!.copy(q); }
+  private limb(n: string, x: number, y: number, z: number) { const u = FROM[n], q = this.world.get(u)!, b = this.bones.get(n)!; B.copy(this.at.get(n)!).sub(this.at.get(u)!).multiplyScalar(this.size).applyQuaternion(q).add(this.bones.get(u)!.position); b.position.copy(B); this.world.get(n)!.copy(q).multiply(Q2.setFromEuler(E.set(x, y, z, "YXZ"))); b.quaternion.copy(this.world.get(n)!); b.scale.setScalar(this.size); }
   /** How far her neck is above the water. */ get out() { return this.p.y + this.bob - this.H; }
 }
 
@@ -108,15 +112,15 @@ export class Mermaids {
   end() { for (const m of this.all) { m.state = "gone"; m.g.visible = false; m.next = 0; } this.seen = null; }
 
   update(t: number, dt: number, want: boolean, ship: Ship, waves: Waves, cam: THREE.PerspectiveCamera, calm: boolean, W: Water, bay?: { at: [number, number][]; look: V }) {
-    if (bay) return this.keep(t, dt, waves, calm, W, bay); this.seen = null; const p = ship.root.position, tall = cam.aspect < 1, F = cam.getWorldDirection(X.set(0, 0, 0)).setY(0).normalize(), fx = F.x, fz = F.z, c = cam.position, sd = tall ? 1 : (p.x - c.x) * -fz + (p.z - c.z) * fx > 2 ? -1 : 1;
+    if (bay) return this.keep(t, dt, waves, calm, W, bay, want); this.seen = null; const p = ship.root.position, tall = cam.aspect < 1, F = cam.getWorldDirection(X.set(0, 0, 0)).setY(0).normalize(), fx = F.x, fz = F.z, c = cam.position, sd = tall ? 1 : (p.x - c.x) * -fz + (p.z - c.z) * fx > 2 ? -1 : 1;
     for (let i = 0; i < this.all.length; i++) {
       const m = this.all[i];
       m.T += dt; const T = m.T, s = ship.speed, lane = sd * (tall ? 11 : 7.5 + 5 * i), ahead = (tall ? 128 : 62) + (4.2 + i) * s;
       if (m.state === "gone") {
         m.g.visible = false; if (!want || s > 21) continue; if (m.next === 0) m.next = t + 7 + 13 * i; if (t < m.next) continue; const d = tall ? 60 : 17, x = c.x + fx * d - fz * lane, z = c.z + fz * d + fx * lane; if (waves.ground(x + fx * 60, z + fz * 60) > -6 || waves.ground(x, z) > -6) { m.next = t + 3; continue; }
-        m.place(x, -3.2, z, Math.atan2(ship.fx, ship.fz), false); m.v.set(ship.fx * s, 1.5, ship.fz * s); m.rode = false; m.to("glide"); if (i === this.turnOf) W.say?.("song", 0.5); this.turnOf = (this.turnOf + 1) % this.all.length; continue;
+        m.place(x, -3.2, z, Math.atan2(ship.fx, ship.fz), false); m.v.set(ship.fx * s, 1.5, ship.fz * s); m.side = Math.sign((x - p.x) * -ship.fz + (z - p.z) * ship.fx) || 1; m.rode = false; m.to("glide"); if (i === this.turnOf) W.say?.("song", 0.5); this.turnOf = (this.turnOf + 1) % this.all.length; continue;
       }
-      const dx = m.p.x - c.x, dz = m.p.z - c.z, d = this.posed ? 99 : dx * fx + dz * fz, x = this.posed ? lane : dx * -fz + dz * fx, H = waves.height(m.p.x, m.p.z, t);
+      const dx = m.p.x - c.x, dz = m.p.z - c.z, d = this.posed ? 99 : dx * fx + dz * fz, x = this.posed ? lane : dx * -fz + dz * fx, hx = m.p.x - p.x, hz = m.p.z - p.z, f_ = hx * ship.fx + hz * ship.fz, r_ = hx * -ship.fz + hz * ship.fx, H = waves.height(m.p.x, m.p.z, t);
       if (m.state === "glide") { // past her, a little under the surface, and now and then a shoulder out of it
         const over = clamp(4.5 + s * 0.3, 3, 9), e = clamp((lane - x) * 0.5, -2.5, 2.5), vx = ship.fx * (s + over) - fz * e, vz = ship.fz * (s + over) + fx * e; m.v.x = damp(m.v.x, vx, 1.4, dt); m.v.z = damp(m.v.z, vz, 1.4, dt); m.deep(H, -0.42 + 0.34 * Math.sin(T * 2.6 + m.seed), 4); m.h = Math.atan2(m.v.x, m.v.z); m.bob = damp(m.bob, 0, 3, dt); m.look.copy(m.p).add(m.v);
         W.foam(m.p.x - Math.sin(m.h) * 1.4, m.p.z - Math.cos(m.h) * 1.4, 0.5, 0.26 + 0.12 * Math.sin(T * 6)); if (!m.rode && want && d > (tall ? 90 : 34) + 3 * i && s < 19 && !this.posed) { m.rode = true; m.to("ride"); } else if (d > ahead || !want || T > 24 || waves.ground(m.p.x + m.v.x * 2, m.p.z + m.v.z * 2) > -5) m.to("sink");
@@ -126,18 +130,19 @@ export class Mermaids {
       } else if (m.state === "sink") { // down out of sight, to come up straight
         const k = Math.exp(-1.5 * dt); m.v.x *= k; m.v.z *= k; m.deep(H, -3.0, 1.9); if (T > 1.0 && m.p.y < H - 2.2) { if (!want) { m.state = "gone"; m.next = 0; continue; } m.to("rise"); }
       } else if (m.state === "rise") { m.v.x = damp(m.v.x, 0, 3, dt); m.v.z = damp(m.v.z, 0, 3, dt); const o = H + 0.30 - m.p.y; m.v.y = damp(m.v.y, clamp(o * 1.7, 0.1, 2.1), 3.5, dt); this.face(m, ship, dt); if (o < 0.06) { m.v.set(0, 0, 0); m.to("gaze"); } }
-      else if (m.state === "gaze") { m.v.set(0, 0, 0); this.face(m, ship, dt); m.bob = damp(m.bob, H + 0.30 + 0.035 * Math.sin(t * 1.1 + m.seed) - m.p.y, 2.6, dt); if (d < (tall ? 56 : 18) + 5 * i + 1.7 * s || T > 26 || !want) { m.settle(); m.to("dive"); } }
+      else if (m.state === "gaze") { m.v.set(0, 0, 0); this.face(m, ship, dt); m.bob = damp(m.bob, H + 0.30 + 0.035 * Math.sin(t * 1.1 + m.seed) - m.p.y, 2.6, dt); if ((f_ > -12 && f_ < 34 && Math.abs(r_) < 12) || d < (tall ? 56 : 18) + 5 * i + 1.7 * s || T > 26 || !want) { m.settle(); m.to("dive"); } }
       else if (m.state === "dive") { // forward and over, and the rest of her follows by the same road
         const v = 1.45 + 1.25 * smooth(T, 0.2, 1.2), a = Math.PI / 2 - (Math.PI / 2 + 1.35) * smooth(T, 0, 0.98); m.bob = damp(m.bob, -0.5, 2.6, dt); m.v.set(Math.sin(m.h) * Math.cos(a) * v, Math.sin(a) * v, Math.cos(m.h) * Math.cos(a) * v); m.look.copy(m.p).add(m.v); if (m.p.y < H - 4.4) { m.state = "gone"; m.g.visible = false; m.next = t + (calm ? 22 : 12) + 9 * Math.abs(Math.sin(t)); continue; } }
-      m.move(dt); m.pose(t, dt, waves, W, calm); if ((m.state === "ride" || m.state === "gaze" || m.state === "dive") && d > 0) this.seen = m.p;
+      if (Math.abs(f_) > 30) m.side = Math.sign(r_) || 1; else { const w = 8.5 * (1 - smooth(Math.abs(f_), 20, 30)), k = m.side * w - r_; if (r_ * m.side < w) m.nudge(-ship.fz * k, ship.fx * k); } // the ship's own wash carries her aside, however hard the helm is over
+      m.move(dt); m.pose(t, dt, waves, W, calm); if ((m.state === "ride" || m.state === "gaze") && d > 0 && d < (tall ? 100 : 58)) this.seen = m.p;
     }
   }
   /** While she lies at anchor: one of them, alone, out in the harbour. She watches whoever sits on the pier, and when she has seen enough she goes, and comes up somewhere else. */
-  private keep(t: number, dt: number, waves: Waves, calm: boolean, W: Water, bay: { at: [number, number][]; look: V }) {
-    const m = this.all[0]; m.T += dt; for (let i = 1; i < this.all.length; i++) this.all[i].g.visible = false; if (m.state === "gone") { m.g.visible = false; if (m.next === 0) { m.next = t; this.turnOf = 0; } if (t < m.next) return; const [x, z] = bay.at[this.turnOf++ % bay.at.length], first = m.next === t; m.H = waves.height(x, z, t); m.place(x, first ? m.H + 0.3 : -3.2, z, Math.atan2(bay.look.x - x, bay.look.z - z), true); m.v.set(0, 0, 0); m.bob = 0; m.to(first ? "gaze" : "rise"); }
+  private keep(t: number, dt: number, waves: Waves, calm: boolean, W: Water, bay: { at: [number, number][]; look: V }, want: boolean) {
+    const m = this.all[0]; m.T += dt; for (let i = 1; i < this.all.length; i++) this.all[i].g.visible = false; if (m.state === "gone") { m.g.visible = false; if (!want) return; if (m.next === 0) { m.next = t; this.turnOf = 0; } if (t < m.next) return; const [x, z] = bay.at[this.turnOf++ % bay.at.length], first = m.next === t; m.H = waves.height(x, z, t); m.place(x, first ? m.H + 0.3 : -3.2, z, Math.atan2(bay.look.x - x, bay.look.z - z), true); m.v.set(0, 0, 0); m.bob = 0; m.to(first ? "gaze" : "rise"); }
     const H = waves.height(m.p.x, m.p.z, t); m.look.copy(bay.look);
     if (m.state === "rise") { const o = H + 0.30 - m.p.y; m.v.set(0, damp(m.v.y, clamp(o * 1.2, 0.1, 0.9), 2.5, dt), 0); if (o < 0.06) { m.v.set(0, 0, 0); m.to("gaze"); } }
-    else if (m.state === "gaze") { m.v.set(0, 0, 0); m.bob = damp(m.bob, H + 0.30 + 0.03 * Math.sin(t * 0.9) - m.p.y, 2.6, dt); if (m.T > (calm ? 90 : 38)) { m.h += 0.9; m.settle(); m.to("dive"); W.say?.("song", 0.25); } }
+    else if (m.state === "gaze") { m.v.set(0, 0, 0); m.bob = damp(m.bob, H + 0.30 + 0.03 * Math.sin(t * 0.9) - m.p.y, 2.6, dt); if (m.T > (calm ? 90 : 38) || !want) { m.h += 0.9; m.settle(); m.to("dive"); W.say?.("song", 0.25); } }
     else { const v = 1.3 + 1.1 * smooth(m.T, 0.2, 1.4), a = Math.PI / 2 - (Math.PI / 2 + 1.35) * smooth(m.T, 0, 1.1); m.bob = damp(m.bob, -0.5, 2.4, dt); m.v.set(Math.sin(m.h) * Math.cos(a) * v, Math.sin(a) * v, Math.cos(m.h) * Math.cos(a) * v); if (m.p.y < H - 4.2) { m.state = "gone"; m.g.visible = false; m.next = t + 16; return; } }
     m.move(dt); m.pose(t, dt, waves, W, calm); this.seen = m.state === "gaze" ? m.p : null;
   }

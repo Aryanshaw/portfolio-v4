@@ -7,8 +7,8 @@ import type { Waves } from "./waves";
 type V = THREE.Vector3; const V3 = THREE.Vector3;
 /** Metres from its middle to the tip of its beak, and to the notch of its flukes. */
 const NOSE = 1.12, TAIL = 1.44;
-/** The colour of water that lights up when it is touched. */
-export const LIVE = "vec3(.05,.50,.68)";
+/** The colour of water that lights up when it is touched, and how far into the night we are: the sea has no light of its own by day. */
+export const LIVE = "(vec3(.05,.50,.68)*uLive)", NIGHT = { uLive: { value: 1 } };
 
 /**
  * Bends something long that was modelled straight along z: a wave of the back that grows towards the tail, and over that a steady curve up or down, and to one side.
@@ -47,22 +47,21 @@ export class Pod {
     const at = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }; g.setAttribute("pose", (this.pose = at())); g.setAttribute("sea", (this.sea = at()));
     const m = (src.material as THREE.MeshStandardMaterial).clone(); m.userData = { w: 1, rim: 0.8 }; m.metalness = 0; m.metalnessMap = null; m.aoMap = null; m.vertexColors = false; m.envMapIntensity = 1.5; if (m.map) m.map.anisotropy = 8;
     weather(m, (s) => {
-      s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nattribute vec4 pose,sea; varying float vWet; varying vec3 vSea;\n${BEND}`).replace("#include <beginnormal_vertex>", "vec3 bp=position, objectNormal=normal; bend(bp,objectNormal,pose); vWet=sea.w; { vec3 o=instanceMatrix[3].xyz; vSea=vec3(sea.x-dot(o.xz,sea.yz),sea.yz); }").replace("#include <begin_vertex>", "vec3 transformed=bp;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vWet; varying vec3 vSea;")
+      s.uniforms.uLive = NIGHT.uLive; s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nattribute vec4 pose,sea; varying float vWet; varying vec3 vSea;\n${BEND}`).replace("#include <beginnormal_vertex>", "vec3 bp=position, objectNormal=normal; bend(bp,objectNormal,pose); vWet=sea.w; { vec3 o=instanceMatrix[3].xyz; vSea=vec3(sea.x-dot(o.xz,sea.yz),sea.yz); }").replace("#include <begin_vertex>", "vec3 transformed=bp;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vWet; varying vec3 vSea; uniform float uLive;")
         .replace("#include <opaque_fragment>", `{ vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); float f=fbm(vec2((vAirPos.x+vAirPos.z)*2.6,vAirPos.y*1.3+uTime*2.2)), run=smoothstep(.46,.70,f)*vWet; outgoingLight+=run*(sky(vec3(0.,1.,0.),7.)*.16+uSunCol*.02*max(0.,dot(nw,uSunDir))+${LIVE}*(.05+.10*smoothstep(.4,-.6,nw.y)));
           vec3 V=normalize(cameraPosition-vAirPos), R_=reflect(-V,nw); float g=1.-max(0.,dot(nw,V)); outgoingLight+=uSunCol*(.045*pow(g,2.5)*smoothstep(-.3,.6,nw.y)+.34*pow(max(0.,dot(R_,uSunDir)),26.)); outgoingLight+=${LIVE}*.22*exp(-14.*abs(vAirPos.y-vSea.x-dot(vAirPos.xz,vSea.yz))); } // silver along the wet edge of it, wherever the moon is\n#include <opaque_fragment>`); // water still sheeting off it, with a little of the sea's own light in it
     }, "pod");
     const mesh = (this.body = new THREE.InstancedMesh(g, m, n)); mesh.castShadow = false; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const lit = new THREE.ShaderMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U },
+    const lit = new THREE.ShaderMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, ...NIGHT },
       vertexShader: `attribute vec4 pose,sea; varying float vD,vE; varying vec3 vN,vW,vL; ${BEND} void main(){ vec3 p=position,n=normal; bend(p,n,pose); mat4 M=modelMatrix*instanceMatrix; vec3 W=(M*vec4(p,1.)).xyz, O=M[3].xyz; vN=normalize(mat3(M)*n); vL=position; vE=pose.w; ${UNDER} }`,
-      fragmentShader: `varying float vD,vE; varying vec3 vN,vW,vL; uniform float uTime; uniform vec3 uSunCol; ${NOISE}${SKY}${FOG} void main(){ if(vD<.0) discard; vec3 V=normalize(cameraPosition-vW), n=normalize(vN), up=sky(vec3(0.,1.,0.),7.); float e=1.-abs(dot(n,V)), s=smoothstep(.38,.74,fbm(vL.xz*vec2(5.,2.2)+vec2(0.,uTime*2.6)));
+      fragmentShader: `varying float vD,vE; varying vec3 vN,vW,vL; uniform float uTime,uLive; uniform vec3 uSunCol; ${NOISE}${SKY}${FOG} void main(){ if(vD<.0) discard; vec3 V=normalize(cameraPosition-vW), n=normalize(vN), up=sky(vec3(0.,1.,0.),7.); float e=1.-abs(dot(n,V)), s=smoothstep(.38,.74,fbm(vL.xz*vec2(5.,2.2)+vec2(0.,uTime*2.6)));
         vec3 c=vec3(.10,.125,.15)*(up*.8+uSunCol*.05)*(.35+.65*max(n.y,0.))*(1.+1.6*smoothstep(-.02,-.14,vL.y)); c+=${LIVE}*(.035+.42*e*e+.22*smoothstep(.75,1.12,vL.z)+.12*smoothstep(-.8,-1.4,vL.z))*(.35+1.1*s)*mix(1.,2.7,smoothstep(8.,38.,distance(vW,cameraPosition))); // a skin of light, brightest where the water is pushed aside; and from far off it is all there is to see
         c*=exp(-vD*vec3(1.6,.80,.70)); float a=.88*exp(-vD*.75)*smoothstep(0.,.05,vD), air=airDepth(cameraPosition,vW); gl_FragColor=vec4(mix(c*smoothstep(0.,.05,vD),airColor(-V)*a,air),a); }` });
     const under = (this.glow = new THREE.InstancedMesh(g, lit, n)); under.instanceMatrix.setUsage(THREE.DynamicDrawUsage); under.frustumCulled = false; under.renderOrder = 5.4; this.g.add(mesh, under);
     this.all = Array.from({ length: n }, (_, i) => ({ p: new V3(0, -9, 0), v: new V3(), h: 0, pitch: 0, roll: 0, turn: 0, size: [1.12, 1.24, 1.05, 1.3, 1.0, 1.16, 1.2][i], seed: R() * 40, phase: R() * 6, amp: 0.1, curl: 0, air: false, leap: 0, next: 0, blow: 0, cycle: R(), wet: 0, H: 0, sx: 0, sz: 0, nose: false, tail: false, owed: 0, here: false, big: 1, lane: i, side: 1 }));
   }
-  /** How many of them can be seen above the water just now. */ get up() { let n = 0; for (const b of this.all) if (b.here && b.p.y > b.H - 0.15) n++; return n; }
-
+ 
   /** Where this one would like to be, in the world. */
   private home(b: Beast, t: number, ship: Ship, cam: THREE.PerspectiveCamera, out: V, bay?: Bay) {
     if (bay) { const a = (t * bay.v * 2) / (bay.rx + bay.rz) - b.lane * 0.30 - 0.05 * Math.sin(t * 0.3 + b.seed), k = 1 + 0.10 * Math.sin(b.seed * 5 + t * 0.12), x = Math.cos(a) * bay.rx * k, z = Math.sin(a) * bay.rz * k, c = Math.cos(bay.turn), e = Math.sin(bay.turn); out.set(bay.x + x * c + z * e, 0, bay.z - x * e + z * c); return; }
@@ -86,7 +85,7 @@ export class Pod {
     for (let i = 0; i < this.n; i++) {
       const b = this.all[i], s = b.seed; if (i >= N) { b.here = false; this.hide(i); continue; } let bx = ship.fx * ship.speed, bz = ship.fz * ship.speed; if (bay) { this.home(b, t + 0.25, ship, cam, A, bay); bx = A.x; bz = A.z; this.home(b, t, ship, cam, A, bay); bx = (bx - A.x) * 4; bz = (bz - A.z) * 4; }
       if (!b.here) { if (!want || fast || this.lively < 0.12 + i * 0.09) { this.hide(i); continue; } // up out of the deep, a little behind where it means to be
-        b.p.set(1e5, 0, 1e5); this.home(b, t, ship, cam, A, bay); b.p.copy(A); { const p = ship.root.position; b.side = Math.sign((A.x - p.x) * -ship.fz + (A.z - p.z) * ship.fx) || 1; } if (!bay) { b.p.x -= ship.fx * 6; b.p.z -= ship.fz * 6; } if (waves.ground(b.p.x, b.p.z) > -4.5) { this.hide(i); continue; } b.p.y = -4.5; b.v.set(bx, 1.2, bz); b.h = Math.atan2(b.v.x, b.v.z); b.here = true; b.air = false; b.next = t + 2 + i * 1.7; b.leap = 0; b.pitch = 0.2; b.nose = b.tail = false; b.cycle = 0.55; }
+        b.p.set(1e5, 0, 1e5); this.home(b, t, ship, cam, A, bay); b.p.copy(A); { const p = ship.root.position; b.side = Math.sign((A.x - p.x) * -ship.fz + (A.z - p.z) * ship.fx) || 1; } if (!bay) { b.p.x -= ship.fx * 6; b.p.z -= ship.fz * 6; } if (waves.ground(b.p.x, b.p.z) > -4.5) { this.hide(i); continue; } b.p.y = -4.5; b.v.set(bx, 1.2, bz); b.h = Math.atan2(b.v.x, b.v.z); b.here = true; b.air = false; b.next = t + 2 + i * 2.3; b.leap = 0; b.pitch = 0.2; b.nose = b.tail = false; b.cycle = 0.55; }
       any = true; const gone = !want || fast;
       this.home(b, t, ship, cam, A, bay); const shoal = !bay && waves.ground(b.p.x + b.v.x * 1.2, b.p.z + b.v.z * 1.2) > -3.4; if (shoal) { const p = ship.root.position, r = Math.sign((b.p.x - p.x) * -ship.fz + (b.p.z - p.z) * ship.fx) || 1; A.set(p.x - ship.fz * r * 9, 0, p.z + ship.fx * r * 9); }
       const dx = A.x - b.p.x, dz = A.z - b.p.z, l = Math.hypot(dx, dz) || 1, rel = Math.min(5.5, l * 0.42), vx = bx + (dx / l) * rel, vz = bz + (dz / l) * rel, sp = Math.hypot(vx, vz), cap = Math.min(1, 29 / Math.max(sp, 1e-3));
@@ -102,7 +101,7 @@ export class Pod {
         if (b.blow === 0 && c > 0.47 && b.p.y > b.H - 0.32 * b.size) { b.blow = 1; const k = 0.86 * b.size; W.puff(t, b.p.x + fx * k, b.H + 0.12, b.p.z + fz * k, b.v.x, b.v.z, b.size); W.say?.("blow", 0.5); }
         if (gone && b.p.y < b.H - 4.2) { b.here = false; this.hide(i); continue; }
         // now and then, out altogether; and one of them leaving the water often brings another with it
-        if (!gone && !shoal && t > b.next && c > 0.62 && c < 0.8) { b.leap = 0.001; b.big = (calm ? 0.72 : 0.82 + 0.36 * Math.abs(Math.sin(t * 7.7 + s))) * (this.low ? 1.12 : 1); b.next = t + (calm ? 34 : 4.5) + (calm ? 20 : 7) * Math.abs(Math.sin(t * 3.1 + s)); const o = this.all[(i + 1 + Math.floor(t * 3) % 3) % this.n]; if (o !== b && o.here && !o.air && o.leap <= 0 && o.next > t + 0.5 && Math.sin(t * 5.3) > (calm ? 2 : -0.25)) o.next = Math.min(o.next, t + 0.25); }
+        if (!gone && !shoal && t > b.next && c > 0.62 && c < 0.8) { b.leap = 0.001; b.big = (calm ? 0.72 : 0.82 + 0.36 * Math.abs(Math.sin(t * 7.7 + s))) * (this.low ? 1.12 : 1); b.next = t + (calm ? 40 : 9) + (calm ? 24 : 12) * Math.abs(Math.sin(t * 3.1 + s)); const o = this.all[(i + 1 + Math.floor(t * 3) % 3) % this.n]; if (o !== b && o.here && !o.air && o.leap <= 0 && o.next > t + 0.5 && Math.sin(t * 5.3) > (calm ? 2 : -0.25)) o.next = Math.min(o.next, t + 0.25); }
       } else {
         // a run at it from below, then nothing holds it but its own weight, until the water takes it back
         const v0 = 6.7 * b.big; if (!b.air) { b.leap += dt; b.v.y = damp(b.v.y, v0, 7, dt); if (b.p.y > b.H - 0.05) { b.air = true; } } else { b.v.y -= 9.81 * dt; if (b.v.y < 0 && b.p.y < b.H - 0.25) { b.v.y *= Math.exp(-3.4 * dt); b.leap += dt; if (b.p.y < b.H - 1.0 || b.v.y > -0.8) { b.air = false; b.leap = 0; b.cycle = 0.72; b.blow = 1; } } }
