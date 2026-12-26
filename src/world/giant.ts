@@ -17,7 +17,7 @@ const LIMBS: [Bone, number[], number][] = [["skull", [0, 68, 32, 0, 49, 70], 15]
 /** So many hits, and it has had enough. */
 const ENOUGH = 7;
 /** When it draws breath, when it lets it go, and when that has gone deep enough to blow the sea open. */
-export const DRAW = 16.6, LOOSE = 19.1, BURST = 19.45;
+export const DRAW = 16.6, LOOSE = 18.9, BURST = 19.45;
 /** How deep it stands before it stands up. */
 const DEEP = 128;
 
@@ -85,18 +85,18 @@ export class Giant {
     { const j = this.jolt; for (let i = 0; i < 6; i += 2) { const w = i === 4 ? 1.7 : 2.7; j[i + 1] += (-w * w * j[i] - 1.1 * w * j[i + 1]) * dt; j[i] += j[i + 1] * dt; } } if (this.beaten && !(this.fires && T < BURST + 2)) { this.beatAt = this.fires ? Math.max(this.beatAt, BURST + 2) : this.beatAt; this.head += clamp(turn(this.head, to + Math.PI), -1, 1) * 0.30 * smooth(T, this.beatAt + 1, this.beatAt + 4) * dt; if (T > this.beatAt + 3) this.sinking = true; } // it has had enough, and goes back where it came from
     // the breath: drawn in for two seconds and a half, held, and let go
     if (was < DRAW && T >= DRAW && !this.beaten && !this.sinking) { this.fires = true; cry("charge", 1); } if (this.fires && was < LOOSE && T >= LOOSE) cry("breath", 1);
-    const C = this.fires ? smooth(T, DRAW, LOOSE - 0.25) * (1 - smooth(T, LOOSE + 0.6, LOOSE + 2.2)) : 0, J = this.fires ? smooth(T, LOOSE - 0.3, LOOSE + 0.12) * (1 - smooth(T, LOOSE + 1.0, LOOSE + 2.6)) : 0; this.jet = this.fires ? smooth(T, LOOSE, LOOSE + 0.10) * (1 - smooth(T, LOOSE + 0.72, LOOSE + 0.92)) : 0;
+    const C = this.fires ? smooth(T, DRAW, LOOSE - 0.25) * (1 - smooth(T, LOOSE + 0.6, LOOSE + 2.2)) : 0, J = this.fires ? smooth(T, LOOSE - 0.3, LOOSE + 0.12) * (1 - smooth(T, LOOSE + 1.0, LOOSE + 2.6)) : 0; this.jet = this.fires ? smooth(T, LOOSE, LOOSE + 0.10) * (1 - smooth(T, LOOSE + 0.85, LOOSE + 1.05)) : 0;
     this.charge.value.set(this.fires ? smooth(T, DRAW, DRAW + 0.5) * (1 - smooth(T, LOOSE + 0.7, LOOSE + 3)) * (0.5 + 0.8 * C) : 0, smooth(T, DRAW, LOOSE - 0.2), Math.max(this.jet * 2.2, 0.9 * smooth(T, LOOSE - 0.7, LOOSE) * C), 0);
     const breathe = Math.sin(t * 0.75), sway = Math.sin(T * 0.42); g.position.y = -DEEP * (1 - this.up) - 1.5 + 1.2 * breathe * 0.5; g.rotation.y = this.head;
     // the arm that comes out of the sea and goes back into it
-    const since = T - this.stepAt, k = this.side > 0 ? 1 : 0, arm = clamp(since, -0.01, 9); let raise = 0; if (since > 0 && !calm) { raise = smooth(arm, 0, 2.5) * (1 - smooth(arm, 2.75, 3.6)); if (arm > 3.42 && this.down) { this.down = false; this.blow(t, waves, cry); } if (since > 7.2) { this.stepAt = T; this.down = true; this.side *= -1; } }
+    const since = T - this.stepAt, k = this.side > 0 ? 1 : 0, arm = clamp(since, -0.01, 9); let raise = 0; if (since > 0 && !calm) { raise = smooth(arm, 0, 2.5) * (1 - smooth(arm, 2.75, 3.6)); if (arm > 3.42 && this.down) { this.down = false; this.blow(t, waves, cry); } if (since > 7.2 && (!this.fires || T > BURST + 9)) { this.stepAt = T; this.down = true; this.side *= -1; } }
     this.lift[k] = damp(this.lift[k], raise, raise > this.lift[k] ? 2.2 : 7, dt); this.lift[1 - k] = damp(this.lift[1 - k], 0, 2, dt);
     // it looks for what woke it, and finds her
     const see = smooth(T, 5.2, 9), aim = C + J > 0.01, want = aim ? clamp(turn(this.head, Math.atan2(this.spot.x - g.position.x, this.spot.z - g.position.z)), -1.15, 1.15) : clamp(turn(this.head, to) * 0.62, -0.8, 0.8); this.yaw = damp(this.yaw, want * see, aim ? 1.6 : 0.75, dt); this.nod = damp(this.nod, see, 0.8, dt);
     const r0 = smooth(T, 9.2, 10.6) * (1 - smooth(T, 13, 14.4)), r1 = smooth(T, 24.5, 25.8) * (1 - smooth(T, 27.6, 29)); const r2 = smooth(T, this.roarAt, this.roarAt + 0.8) * (1 - smooth(T, this.roarAt + 2.1, this.roarAt + 3.3)); this.roar = Math.max(r0, r1 * 0.8, r2 * 0.9); if ((was < 9.5 && T >= 9.5) || (was < 24.8 && T >= 24.8)) { cry("giant", was < 10 ? 1 : 0.7); this.hunt.knock(calm ? 0 : 0.8); }
     const R = this.roar, q = R * (0.012 * Math.sin(t * 23) + 0.008 * Math.sin(t * 37)) * sw, lr = this.lift[0], ll = this.lift[1], hunch = 0.30 * (1 - smooth(T, 3, 9)), jy = this.jolt[0], jp = this.jolt[2], js = this.jolt[4];
-    this.bend("root", 0.02 * sway * sw, 0, 0.018 * Math.sin(T * 0.31) * sw + (ll - lr) * 0.05 - js * 0.55); const back = C * (1 - J); this.b.chest.scale.setScalar(1 + 0.05 * back); this.bend("chest", -0.17 * back + 0.16 * J + 0.35 * jp + hunch + 0.022 * breathe - 0.10 * R + 0.06 * (ll + lr), this.yaw * 0.16 + 0.25 * jy, (lr - ll) * 0.06 - js * 0.35);
-    this.bend("neck", -0.24 * back + 0.20 * J + hunch * 0.6 - 0.05 * this.nod - 0.16 * R + 0.02 * Math.sin(T * 0.53) + 0.35 * jp, this.yaw * 0.34 + 0.4 * jy, 0); this.bend("skull", -0.34 * back + 0.16 * J + 0.10 * this.nod - 0.20 * R + 0.03 * Math.sin(T * 0.6 + 1) + 0.6 * jp, this.yaw * 0.42 + 0.75 * jy, 0.45 * jy + this.yaw * -0.10 + 0.03 * Math.sin(T * 0.37)); this.bend("maw", 0.05 + 0.03 * breathe + 0.42 * R + 0.72 * J - 0.05 * back + q, 0, 0);
+    this.bend("root", 0.02 * sway * sw, 0, 0.018 * Math.sin(T * 0.31) * sw + (ll - lr) * 0.05 - js * 0.55); const back = C * (1 - J); this.b.chest.scale.setScalar(1 + 0.05 * back); this.bend("chest", -0.17 * back + 0.05 * J + 0.35 * jp + hunch + 0.022 * breathe - 0.10 * R + 0.06 * (ll + lr), this.yaw * 0.16 + 0.25 * jy, (lr - ll) * 0.06 - js * 0.35);
+    this.bend("neck", -0.24 * back + 0.02 * J + hunch * 0.6 - 0.05 * this.nod - 0.16 * R + 0.02 * Math.sin(T * 0.53) + 0.35 * jp, this.yaw * 0.34 + 0.4 * jy, 0); this.bend("skull", -0.34 * back + 0.07 * J + 0.10 * this.nod - 0.20 * R + 0.03 * Math.sin(T * 0.6 + 1) + 0.6 * jp, this.yaw * 0.42 + 0.75 * jy, 0.45 * jy + this.yaw * -0.10 + 0.03 * Math.sin(T * 0.37)); this.bend("maw", 0.05 + 0.03 * breathe + 0.42 * R + 0.80 * J - 0.05 * back + q, 0, 0);
     this.reach("armL", "foreL", 1, ll, T, sway); this.reach("armR", "foreR", -1, lr, T, sway);
     g.updateMatrixWorld(); this.inv.value.copy(g.matrixWorld).invert(); 
     { const h = this.b.skull; this.face.setFromMatrixPosition(h.matrixWorld); this.face.x += Math.sin(this.head + this.yaw) * 22; this.face.z += Math.cos(this.head + this.yaw) * 22; this.face.y -= 8; }
