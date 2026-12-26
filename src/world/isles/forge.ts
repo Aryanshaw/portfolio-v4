@@ -21,19 +21,19 @@ export async function forge(land: Land): Promise<Isle> {
   const pos: number[] = [], uv: number[] = [], idx: number[] = [], K = 120, ACROSS = [-1.5, -1.12, -0.8, -0.4, 0, 0.4, 0.8, 1.12, 1.5], RISE = [-1.3, 0.42, 0.34, 0.08, 0.14, 0.08, 0.34, 0.42, -1.3], midX = (z: number) => 10 + Math.sin(z * 0.05) * 13, wide = (i: number) => 3.1 + 0.9 * Math.sin(i * 0.31) + 0.5 * Math.sin(i * 0.83 + 1) + (i > 98 ? (i - 98) * 0.24 : 0), bed: number[] = [];
   for (let i = 0; i <= K; i++) { const z = 0 + (i / K) * 151, x = midX(z), w = wide(i); bed.push(Math.max(s.y(x, z), s.y(x - w, z), s.y(x + w, z)) - 0.1); }
   for (let i = K; i-- > 0; ) bed[i] = Math.max(bed[i], bed[i + 1] + 0.02); // it only ever runs downhill
-  for (let i = 0; i <= K; i++) { const z = (i / K) * 151, x = midX(z), w = wide(i), y = (bed[Math.max(0, i - 1)] + bed[i] * 2 + bed[Math.min(K, i + 1)]) / 4; ACROSS.forEach((d, j) => { const rag = Math.abs(d) > 1 ? 0.5 * Math.sin(i * 1.7 + d * 3) * Math.sin(i * 0.61) : 0, px = x + d * w + rag; pos.push(px, Math.abs(d) > 1.2 ? Math.min(y, s.y(px, z)) - 0.8 : y + RISE[j] + rag * 0.25, z); uv.push(d, (i / K) * 151); if (i < K && j < 8) { const o = i * 9 + j; idx.push(o, o + 9, o + 1, o + 1, o + 9, o + 10); } }); }
+  for (let i = 0; i <= K; i++) { const z = (i / K) * 151, x = midX(z), w = wide(i), y = (bed[Math.max(0, i - 1)] + bed[i] * 2 + bed[Math.min(K, i + 1)]) / 4; ACROSS.forEach((d, j) => { const rag = Math.abs(d) > 1 ? 0.55 * Math.sin(i * 0.47 + d * 3) * Math.sin(i * 0.19) + 0.12 * Math.sin(i * 1.1 + d) : 0; let px = x + d * w + rag; if (Math.abs(d) > 1.2) for (let n = 0; n < 3; n++) px = x + d * w + rag + Math.sign(d) * Math.min(7, Math.max(0, y - s.y(px, z)) * 1.3); /* where the ground falls away the bank has spilled down it, and is a slope and not a wall */ pos.push(px, Math.abs(d) > 1.2 ? Math.min(y, s.y(px, z)) - 0.8 : y + RISE[j] + rag * 0.25, z); uv.push(d, (i / K) * 151); if (i < K && j < 8) { const o = i * 9 + j; idx.push(o, o + 9, o + 1, o + 1, o + 9, o + 10); } }); }
   const rg = new THREE.BufferGeometry(); rg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); rg.computeVertexNormals();
   const lm = weather(new THREE.MeshStandardMaterial({ color: 0x15110f, roughness: 0.8 }), (sh) => {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvL=uv;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vL; float lavaRim;").replace("#include <map_fragment>", `
       vec2 fl=vec2(vL.x*3.4,vL.y-uTime*.62); float big=vn(vec2(fl.x*.35+3.,fl.y*.16))-.5, wob=vn(fl*vec2(.6,.42))-.5; vec2 pq=vec2(fl.x+wob*1.6,fl.y*.62+wob*.9);
-      float net=texture(uNoise,pq*.030).a, fine=texture(uNoise,pq*.083+.3).a, side=abs(vL.x), bank=smoothstep(.80+big*.32,1.04+big*.2,side); lavaRim=bank;
-      diffuseColor.rgb*=.55+1.1*fbm(vec2(vL.x*5.,vL.y*1.1))+.5*bank;`)
+      float net=texture(uNoise,pq*.030).a, fine=texture(uNoise,pq*.083+.3).a, side=abs(vL.x), bank=smoothstep(.72+big*.3,.95+big*.16,side); lavaRim=bank;
+      diffuseColor.rgb*=.55+1.1*mix(fbm(vec2(vL.x*5.,vL.y*1.1)),fbm(vAirPos.zy*vec2(.7,1.1)+vAirPos.x*.5),smoothstep(1.,1.12,side))+.5*bank;`)
       .replace("#include <emissivemap_fragment>", `
       { float skin=smoothstep(-.34,.30,side*.62-.30+big*1.25+smoothstep(30.,150.,vL.y)*.30), crack=smoothstep(.10,.62,net)+.40*smoothstep(.25,.75,fine), wet=smoothstep(.16,.9,vAirPos.y); // plates skin over where it slows, and part along their joints
         float open_=1.-skin, h=clamp(open_*(.78+.5*fine)+crack*(.30+.62*open_),0.,1.); vec3 hot=mix(vec3(.55,.030,.002),vec3(3.6,.52,.035),smoothstep(.10,.50,h)); hot=mix(hot,vec3(8.2,3.1,.62),smoothstep(.55,1.,h));
-        float cool=bank*(1.-.75*smoothstep(.45,.8,net)*(1.-smoothstep(1.0,1.3,side))); totalEmissiveRadiance+=hot*smoothstep(.02,.16,h)*(1.-cool)*wet+vec3(.30,.022,.002)*(1.-bank)*wet; }`)
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif(length(cameraPosition-vAirPos)<70.) normal=relief(normal,vAirPos,2.2,.10);");
+        float cool=bank*(1.-.75*smoothstep(.45,.8,net)*(1.-smoothstep(.9,1.1,side))); totalEmissiveRadiance+=hot*smoothstep(.02,.16,h)*(1.-cool)*wet+vec3(.30,.022,.002)*(1.-bank)*wet; }`)
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif(length(cameraPosition-vAirPos)<70.) normal=relief(normal,vAirPos,2.2,.10-.075*smoothstep(.95,1.1,abs(vL.x)));");
   }, "lava");
   const river = new THREE.Mesh(rg, lm); river.receiveShadow = true; river.layers.enable(1); g.add(river);
   const lights: Flame[] = [];
