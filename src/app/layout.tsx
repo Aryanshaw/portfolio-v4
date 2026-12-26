@@ -12,6 +12,9 @@ const hand = La_Belle_Aurore({ variable: "--font-hand", weight: "400", subsets: 
 export const metadata: Metadata = {
   title: "Aryan Shaw - AI engineer",
   description: "Projects, work, design, films and drawings by Aryan Shaw, an AI engineer in Bengaluru who designs what he builds.",
+  metadataBase: new URL(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000"), // a shared link needs its picture's whole address; Vercel knows the domain, and a new one is picked up by itself
+  openGraph: { type: "website", siteName: "Aryan Shaw", title: "Aryan Shaw - AI engineer", description: "One ship, eight islands. Best with headphones." },
+  twitter: { card: "summary_large_image" },
 };
 export const viewport: Viewport = { themeColor: "#0b1418", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
