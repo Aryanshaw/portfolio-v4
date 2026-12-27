@@ -10,7 +10,7 @@ const TOP = 560, WIDE = 1150, HIGH = 660, BASE = 66, SLICES = 20;
  */
 export class Thunderhead {
   mesh: THREE.Mesh; k = { value: 0 }; /** A stroke inside it: across, up, how bright. */ spark = new THREE.Vector3();
-  private rt: THREE.WebGLRenderTarget[]; private n = 0; private full = 0; private eye = new THREE.Vector3(); private side = new THREE.Vector2(1, 0); private at = new THREE.Vector3(); private paint: THREE.RawShaderMaterial; private u: Record<string, THREE.IUniform>;
+  private rt: THREE.WebGLRenderTarget[]; private n = 0; private full = 0; private eye = new THREE.Vector3(); private seen = new THREE.Vector3(); private side = new THREE.Vector2(1, 0); private at = new THREE.Vector3(); private paint: THREE.RawShaderMaterial; private u: Record<string, THREE.IUniform>;
 
   constructor(low: boolean) {
     const w = low ? 480 : 896, h = low ? 300 : 560; this.rt = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }));
@@ -47,16 +47,17 @@ export class Thunderhead {
     const g = new THREE.PlaneGeometry(2, 1); g.translate(0, 0.5, 0);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { ...U, k: this.k, spark: { value: this.spark }, was: { value: null }, now: { value: null }, mixed: { value: 0 } },
-      vertexShader: `varying vec2 q; varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(0.,0.,0.,1.); vec2 d=normalize(vec2(w.z-cameraPosition.z,cameraPosition.x-w.x)); q=vec2(position.x*.5+.5,position.y); w.xz+=d*position.x*${WIDE.toFixed(1)}; w.y=position.y*${HIGH.toFixed(1)}; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `uniform sampler2D was,now; uniform float k,mixed; uniform vec3 spark; varying vec2 q; varying vec3 vP; ${NOISE}${SKY}${FOG}
-        void main(){ vec4 c=mix(texture2D(was,q),texture2D(now,q),mixed); float edge=smoothstep(0.,.06,q.x)*smoothstep(1.,.94,q.x)*smoothstep(1.,.93,q.y); c*=edge*k; if(c.a<.003) discard;
+      vertexShader: `varying vec2 q; varying vec3 vP; varying vec2 foot; void main(){ vec4 w=modelMatrix*vec4(0.,0.,0.,1.); foot=w.xz; vec2 d=normalize(vec2(w.z-cameraPosition.z,cameraPosition.x-w.x)); q=vec2(position.x*.5+.5,position.y); w.xz+=d*position.x*${WIDE.toFixed(1)}; w.y=position.y*${HIGH.toFixed(1)}; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      fragmentShader: `uniform sampler2D was,now; uniform float k,mixed; uniform vec3 spark; varying vec2 q; varying vec3 vP; varying vec2 foot; ${NOISE}${SKY}${FOG}
+        void main(){ vec4 c=mix(texture2D(was,q),texture2D(now,q),mixed); float soft=mix(.42,.07,smoothstep(700.,1900.,distance(cameraPosition.xz,foot))), side=min(q.x,1.-q.x), edge=smoothstep(0.,soft,side)*smoothstep(1.,.93,q.y); // from near by the cloud is wider than its sheet: it thins out to the sides there, or the sheet would end in a line down the sky
+ c*=edge*k; if(c.a<.003) discard;
           vec2 g=((q-vec2(.5,0.))*vec2(${(WIDE * 2).toFixed(1)},${HIGH.toFixed(1)})-spark.xy)/vec2(190.,120.); c.rgb+=c.a*vec3(.55,.68,1.)*spark.z*exp(-dot(g,g))*(.25+1.3*dot(c.rgb,vec3(.4))/max(c.a,.05));
           vec3 air=airColor(normalize(vP-cameraPosition)); gl_FragColor=vec4(mix(c.rgb,air*c.a,airDepth(cameraPosition,vP)*.45),c.a); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.visible = false;
   }
 
   /** Paints the next slice, if anyone can see it. Call before the picture is drawn. */
   draw(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, t: number) {
-    const u = (this.mesh.material as THREE.ShaderMaterial).uniforms; if (!this.mesh.visible) { this.full = this.n = 0; return; }
+    const u = (this.mesh.material as THREE.ShaderMaterial).uniforms; const cut = this.seen.distanceToSquared(cam.position) > 1600; this.seen.copy(cam.position); if (cut || !this.mesh.visible) this.full = this.n = 0; if (!this.mesh.visible) return; // the picture has cut to another place: what was painted from the last one is no use here
     do { // the first two sheets are painted at once, behind the fade that brings them in
       if (this.n === 0) { this.eye.copy(cam.position); this.eye.y = Math.max(2, this.eye.y); this.at.copy(this.mesh.position).setY(0); const x = this.at.x - this.eye.x, z = this.at.z - this.eye.z, l = Math.hypot(x, z) || 1; this.side.set(-(z / l), x / l).multiplyScalar(-1); this.u.t.value = t; }
       this.u.prev.value = this.rt[(this.full + 1) % 3].texture; this.u.keep.value = this.full ? 0.7 : 0; const back = this.rt[(this.full + 2) % 3], h = back.height / SLICES; back.scissorTest = true; back.scissor.set(0, this.n * h, back.width, h); const a = r.autoClear; r.autoClear = false; blit(r, this.paint, back); r.autoClear = a;

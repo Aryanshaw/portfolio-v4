@@ -16,7 +16,7 @@ function textures(r: THREE.WebGLRenderer, root: THREE.Object3D) {
 export async function pack(r: THREE.WebGLRenderer, root: THREE.Object3D, gone: () => boolean = () => false) {
   let t0 = performance.now(); const done: THREE.Texture[] = []; await arrived();
   for (const [t, holes] of textures(r, root)) {
-    if (gone()) return; const i = t.image as HTMLImageElement; if (i.decode && i.src) await i.decode().catch(() => undefined); t0 = Math.max(t0, performance.now() - SLICE); r.initTexture(t);
+    if (gone()) return; const i = t.image as HTMLImageElement | null; if (!i) continue; /* another island loading at the same time has sent it already, and let go of it */ if (i.decode && i.src) await i.decode().catch(() => undefined); t0 = Math.max(t0, performance.now() - SLICE); r.initTexture(t);
     if (squeeze(r, t, holes)) done.push(t); if (performance.now() - t0 > SLICE) { await breath(); t0 = performance.now(); }
   }
   done.forEach(release); packed();
