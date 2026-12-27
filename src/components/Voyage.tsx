@@ -9,6 +9,7 @@ import type { State, World } from "@/world/world";
 import type { Sight } from "@/world/wild";
 import Chart from "./Chart";
 import Gate from "@/components/Gate";
+import Fill from "./Fill";
 import Letter from "./Letter";
 import Log from "./Log";
 import { flip, onFull, whole } from "./Turn";
@@ -27,14 +28,14 @@ function find(hash: string): { to: "home" | "letter" | "sea" | IsleId; item: num
   const s = STOPS.find((x) => slug(x.label) === a); return s ? { to: s.id, item: b ? s.items.findIndex((i, n) => (slug(i.title) || String(n + 1)) === b) : -1 } : { to: "home", item: -1 };
 }
 
+/** The island after this one, or nothing after the last. */
+const after = (id: IsleId | null) => STOPS[STOPS.findIndex((x) => x.id === id) + 1]?.id ?? null;
+
 /** How far a finger or a wheel travels, in pixels, to get from one thing to the next. */
 const STEP = 560;
 const START: State = { mode: "title", isle: null, item: -1, near: null };
 /** Asked once a visit: coming back from the plain version doesn't bring the question up again. */
 let been = false;
-
-/** A button's words, and the same words in the other colour, uncovered from the left as the scroll goes on. */
-const Fill = ({ children }: { children: string }) => <><span>{children}</span><span className="fill" aria-hidden="true">{children}</span></>;
 
 export default function Voyage() {
   const stage = useRef<HTMLElement>(null);
@@ -104,6 +105,8 @@ export default function Voyage() {
   useEffect(() => { menu.current?.querySelector("[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, [s.mode, s.isle]);
 
   const go = useCallback((id: IsleId) => void world.current?.go(id), []);
+  /** The next leg of the round: the opening shot, the letter, the islands in order, and back to the letter. Nobody has to find the bottle to be told who this is. */
+  const onward = useCallback(() => { const w = world.current; if (!w) return; const m = w.state.mode, to = m === "title" ? null : m === "letter" ? STOPS[0].id : after(w.state.isle); if (to) go(to); else w.letter(); }, [go]);
   const show = useCallback((n: number) => world.current?.show(n), []);
   /** Sound is asked for with a click and starts inside it: no browser allows anything else. What was chosen is remembered. */
   const hear = useCallback((v: boolean) => { const w = world.current; if (!w) return; w.sound.toggle(v); setSound(v); try { localStorage.setItem("sound", v ? "1" : "0"); } catch {} }, []);
@@ -119,7 +122,7 @@ export default function Voyage() {
     const down = (e: KeyboardEvent) => {
       const w = world.current, k = e.key.toLowerCase(); if (!w || !been || e.metaKey || e.ctrlKey || e.altKey) return;
       if (k === "escape" && log) return setLog(null); if (log) return;
-      if (w.state.mode === "letter") { if (k === "escape") w.home(); return; }
+      if (w.state.mode === "letter") { if (k === "escape") w.home(); else if (k === "arrowright") onward(); return; }
       if (w.state.mode === "voyage") { if (k === "escape" || k === "enter" || k === " ") { e.preventDefault(); w.skip(); } return; }
       if (w.state.mode === "isle") { if (/^(arrowright|arrowdown|pagedown)$/.test(k)) { e.preventDefault(); show(w.state.item + 1); } else if (/^(arrowleft|arrowup|pageup)$/.test(k)) { e.preventDefault(); show(w.state.item - 1); } else if (k === "escape") { if (w.state.item >= 0) show(-1); else w.leave(); } }
       else if (k === "shift") { if (w.state.mode === "sail") w.keys.add(k); }
@@ -129,16 +132,16 @@ export default function Voyage() {
     const up = (e: KeyboardEvent) => { const k = e.key.toLowerCase(), w = world.current; w?.keys.delete(k); if (/^(w|arrowup)$/.test(k)) w?.keys.delete("run"); }, blur = () => world.current?.keys.clear();
     addEventListener("keydown", down); addEventListener("keyup", up); addEventListener("blur", blur);
     return () => { removeEventListener("keydown", down); removeEventListener("keyup", up); removeEventListener("blur", blur); };
-  }, [go, show, log]);
+  }, [go, show, onward, log]);
 
   const at = s.isle ? stop(s.isle) : null, item = at && s.item >= 0 ? at.items[s.item] : null, drag = useRef<[number, number] | null>(null), press = useRef<[number, number] | null>(null);
-  const next = STOPS[(STOPS.findIndex((x) => x.id === s.isle) + 1) % STOPS.length];
+  const next = after(s.isle), nextLabel = next ? stop(next).label : "About";
   const far = useRef(0), full = useSyncExternalStore(onFull, whole, () => "no");
   /** Scrolling walks through an island. At the end of it the ship sails on, and from the opening shot it sets out. */
   const scroll = useCallback((px: number) => {
-    const w = world.current; if (!w || w.reading) return; const from = w.state.isle, m = w.state.mode;
-    if (w.scroll(Math.max(-0.3, Math.min(0.3, px / STEP)))) go(m === "title" ? "lagoon" : STOPS[(STOPS.findIndex((x) => x.id === from) + 1) % STOPS.length].id);
-  }, [go]);
+    const w = world.current; if (!w || w.reading) return;
+    if (w.scroll(Math.max(-0.3, Math.min(0.3, px / STEP)))) onward();
+  }, [onward]);
   useEffect(() => { // not React's own wheel event, which can't stop the page from bouncing
     const el = stage.current; if (!el) return;
     const f = (e: WheelEvent) => { if ((e.target as Element).closest?.(".log, .letter, .gate, nav")) return; if (e.ctrlKey) return; /* a pinch is the browser's */ e.preventDefault(); scroll((Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1)); };
@@ -179,13 +182,13 @@ export default function Voyage() {
           <h1><span>Aryan</span> <span>Shaw</span></h1>
           <p>AI engineer who designs what he builds. Systems that remember, reason and keep to the rules.</p>
           {dead ? <p className="note">This browser can&rsquo;t draw the sea. <Link href="/plain">Read the plain version</Link></p>
-            : <div className="acts"><button className="go whitespace-nowrap" disabled={!ready} onClick={() => go("lagoon")}>{ready ? <Fill>Set sail</Fill> : <><i style={{ transform: `scaleX(${0.03 + load * 0.97})` }} /><span>Raising the sails</span></>}</button><a href={LINKS.resume} target="_blank" rel="noreferrer">Résumé</a><a href={`mailto:${LINKS.email}`}>Email</a></div>}
+            : <div className="acts"><button className="go whitespace-nowrap" disabled={!ready} onClick={onward}>{ready ? <Fill>Set sail</Fill> : <><i style={{ transform: `scaleX(${0.03 + load * 0.97})` }} /><span>Raising the sails</span></>}</button><a href={LINKS.resume} target="_blank" rel="noreferrer">Résumé</a><a href={`mailto:${LINKS.email}`}>Email</a></div>}
         </section>
       )}
 
       {s.mode === "voyage" && at && <p className="heading" key={at.id}>{at.place}</p>}
       {s.mode === "voyage" && <button className="skip" onClick={() => world.current?.skip()}>Skip</button>}
-      {s.mode === "letter" && <Letter onClose={() => world.current?.home()} onHarbour={() => go("harbour")} />}
+      {s.mode === "letter" && <Letter onNext={onward} next={STOPS[0].label} onHarbour={() => go("harbour")} />}
       {log && <Log key={log.title} item={log} onClose={() => setLog(null)} />}
       <div className="toast" role="status">{toast && <div key={toast}><strong>{SEEN[toast][0]}</strong><p>{SEEN[toast][1]}</p></div>}</div>
 
@@ -211,7 +214,7 @@ export default function Voyage() {
           </div></div>
           <div className="step">
             {item && <button key="back" className="back" aria-label={s.item ? "Previous" : "Step back"} onClick={() => show(s.item - 1)}><Fill>{"\u2190"}</Fill></button>}
-            {item && s.item === at.items.length - 1 ? <button key="sail" className="sail" onClick={() => go(next.id)}><Fill>{`Sail on to ${next.label.toLowerCase()}`}</Fill></button>
+            {item && s.item === at.items.length - 1 ? <button key="sail" className="sail" onClick={onward}><Fill>{`Sail on to ${nextLabel.toLowerCase()}`}</Fill></button>
               : <button key="on" className="on" onClick={() => show(s.item + 1)} aria-label={item ? "Next" : `Go ashore and see ${at.label.toLowerCase()}`}><Fill>{item ? "\u2192" : "Go ashore"}</Fill></button>}
             <button className="quiet" onClick={() => world.current?.leave()}>Take the wheel</button>
           </div>
