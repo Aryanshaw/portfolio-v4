@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   description: "Projects, work, design, films and drawings by Aryan Shaw, an AI engineer in Bengaluru who designs what he builds.",
   metadataBase: new URL(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000"), // a shared link needs its picture's whole address; Vercel knows the domain, and a new one is picked up by itself
   alternates: { canonical: "./" }, // "./" is whichever page it is on
-  openGraph: { type: "website", url: "./", siteName: "Aryan Shaw", locale: "en_US", title: "Aryan Shaw - AI engineer", description: "I build AI agents and the products around them. Selected projects, work and writing." },
+  openGraph: { type: "website", url: "./", siteName: "Aryan Shaw", locale: "en_US", title: "Aryan Shaw - AI engineer", description: "I code and design better than you (with claude)" },
   twitter: { card: "summary_large_image" },
 };
 export const viewport: Viewport = { themeColor: "#0b1418", width: "device-width", initialScale: 1, viewportFit: "cover" };
