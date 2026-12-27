@@ -2,7 +2,9 @@
 
 **The portfolio of [Aryan Shaw](https://www.linkedin.com/in/aryan-shaw-66784418b/), an AI engineer who designs what he builds.**
 
-![A three-masted pirate ship at sunset, with the name Aryan Shaw beside it](docs/hero.webp)
+**Live at [aryanshaw.dev](https://aryanshaw.dev)**
+
+[![A three-masted pirate ship at sunset, with the name Aryan Shaw beside it](docs/hero.webp)](https://aryanshaw.dev)
 
 ## About
 
